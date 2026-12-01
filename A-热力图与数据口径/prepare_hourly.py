@@ -10,6 +10,10 @@ from collections import defaultdict
 from pathlib import Path
 
 STATIONS = {"1027A", "2922A", "3051A", "3326A", "3327A"}
+STATION_NAMES = {
+    "1027A": "团泊洼", "2922A": "大理道", "3051A": "西四道",
+    "3326A": "辛老路", "3327A": "地纬路",
+}
 
 
 def read_files(paths, station_ids=STATIONS):
@@ -63,6 +67,19 @@ def daily_summary(observations):
             for (date, station), values in sorted(groups.items())]
 
 
+def build_sample(observations):
+    """Build the shared timeline/map dataset from the same hourly observations."""
+    if not observations:
+        raise ValueError("没有有效小时记录，无法生成日均数据")
+    dates = sorted({row["date"] for row in observations})
+    return {
+        "domain": [dates[0], dates[-1]],
+        "stations": [{"id": station, "name": name}
+                     for station, name in STATION_NAMES.items()],
+        "daily": daily_summary(observations),
+    }
+
+
 def compare_daily(observations, sample_path):
     """Check that generated hours reproduce every daily point on the B+C page."""
     source = Path(sample_path).read_text(encoding="utf-8-sig").strip()
@@ -89,6 +106,8 @@ def main():
     parser.add_argument("-o", "--output", type=Path, default=Path("hourly-data.js"))
     parser.add_argument("--check-daily", type=Path,
                         help="与 B+C 的 sample-data.js 逐日均值核验")
+    parser.add_argument("--output-daily", type=Path,
+                        help="从同批小时记录生成 B+C 的 sample-data.js")
     args = parser.parse_args()
     files = [Path(match) for pattern in args.csv_files
              for match in glob.glob(str(pattern))]
@@ -104,6 +123,11 @@ def main():
     args.output.write_text("window.tianjinPm25Hourly = "
                            + json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
                            + ";\n", encoding="utf-8")
+    if args.output_daily:
+        args.output_daily.write_text("window.tianjinPm25 = "
+                                     + json.dumps(build_sample(rows), ensure_ascii=False, indent=2)
+                                     + ";\n", encoding="utf-8")
+        print(f"wrote daily dataset to {args.output_daily}")
     print(f"wrote {len(rows)} hourly rows to {args.output}")
     print("rejected:", json.dumps(rejected, ensure_ascii=False))
     print("daily rows with >=20 hours:", sum(row["pm25"] is not None

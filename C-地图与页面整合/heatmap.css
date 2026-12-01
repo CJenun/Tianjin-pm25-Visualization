@@ -1,12 +1,27 @@
-.pm25-heatmap .heatmap-status { margin: 8px 0; font-size: 14px; }
-.pm25-heatmap .heatmap-chart { position: relative; overflow-x: auto; }
-.pm25-heatmap svg { display: block; width: 100%; min-width: 840px; height: auto; }
-.pm25-heatmap text { fill: #222; font-size: 13px; }
+.pm25-heatmap .heatmap-chart { position: relative; overflow: auto; }
+.pm25-heatmap svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.pm25-heatmap.heatmap-compact svg { min-width: 440px; }
+.pm25-heatmap text { fill: #000; font-size: 13px; }
 .pm25-heatmap .heatmap-cell { stroke: #fff; stroke-width: 1; }
 .pm25-heatmap .heatmap-cell:focus-visible { outline: 2px solid #222; }
+.pm25-heatmap .heatmap-cell { cursor: pointer; }
+.pm25-heatmap .heatmap-cell.is-selected { stroke: #173448; stroke-width: 2.5; }
 .pm25-heatmap .heatmap-tip { position: absolute; z-index: 3; pointer-events: none; width: 270px; padding: 7px 9px; background: #fff; border: 1px solid #333; font-size: 13px; line-height: 1.5; }
 .pm25-heatmap .heatmap-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 8px 0; font-size: 13px; }
 .pm25-heatmap .heatmap-legend i { display: inline-block; width: 170px; height: 12px; border: 1px solid #777; }
 .pm25-heatmap .heatmap-legend b { margin-left: 12px; font-weight: normal; }
 .pm25-heatmap .heatmap-legend b::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 5px; background: #d5d9dd; border: 1px solid #777; vertical-align: -1px; }
-.pm25-heatmap .heatmap-legend small { width: 100%; }
+.pm25-heatmap .heatmap-modes { display: inline-flex; gap: 3px; }
+.pm25-heatmap .heatmap-modes button { border: 0; padding: 6px 13px; border-radius: 5px; background: transparent; color: #000; font-size: 13px; }
+.pm25-heatmap .heatmap-modes button[aria-pressed="true"] { background: #176c7b; color: #fff; }
+.pm25-heatmap .heatmap-modes button[aria-pressed="true"]:hover { background: #105465; }
+.pm25-heatmap .heatmap-detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid #ddd; }
+.pm25-heatmap .heatmap-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pm25-heatmap .heatmap-detail h3 { margin: 0; color: #000; font-size: 16px; }
+.pm25-heatmap .heatmap-detail-heading button { padding: 3px 8px; font-size: 12px; }
+.pm25-heatmap .heatmap-detail p { margin: 5px 0 0; color: #000; font-size: 12px; }
+.pm25-heatmap .heatmap-detail-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.pm25-heatmap .heatmap-detail-metrics span { display: block; color: #000; font-size: 12px; }
+.pm25-heatmap .heatmap-detail-metrics strong { display: block; color: #000; font-size: 17px; }
+.pm25-heatmap .heatmap-detail-stations { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 12px 0 0; padding: 0; list-style: none; color: #000; font-size: 12px; }
+@media (max-width: 600px) { .pm25-heatmap .heatmap-detail-metrics { grid-template-columns: 1fr; } }

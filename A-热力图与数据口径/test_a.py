@@ -1,12 +1,29 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from integrate import integrate
-from prepare_hourly import daily_summary, read_files
+from prepare_hourly import build_sample, daily_summary, read_files
 
 
 class AModuleTest(unittest.TestCase):
+    def test_published_hourly_and_daily_share_the_same_source(self):
+        page = Path(__file__).resolve().parent.parent / "C-地图与页面整合"
+        hourly_source = (page / "hourly-data.js").read_text(encoding="utf-8")
+        daily_source = (page / "sample-data.js").read_text(encoding="utf-8")
+        hourly = json.loads(hourly_source.split("=", 1)[1].strip().rstrip(";"))
+        published = json.loads(daily_source.split("=", 1)[1].strip().rstrip(";"))
+        rebuilt = build_sample(hourly)
+        self.assertEqual(rebuilt["domain"], published["domain"])
+        self.assertEqual(rebuilt["stations"], published["stations"])
+        self.assertEqual(len(rebuilt["daily"]), len(published["daily"]))
+        for actual, expected in zip(rebuilt["daily"], published["daily"]):
+            self.assertEqual(actual["date"], expected["date"])
+            self.assertEqual(actual["stationId"], expected["stationId"])
+            self.assertEqual(actual["validHours"], expected["validHours"])
+            self.assertAlmostEqual(actual["pm25"], expected["pm25"])
+
     def test_hourly_cleaning_and_daily_threshold(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "china_sites_20240105.csv"
@@ -25,6 +42,10 @@ class AModuleTest(unittest.TestCase):
             self.assertEqual(day[0]["validHours"], 20)
             self.assertEqual(day[0]["pm25"], 10.5)
             self.assertIsNone(day[1]["pm25"])
+            sample = build_sample(hourly)
+            self.assertEqual(sample["domain"], ["2024-01-05", "2024-01-05"])
+            self.assertEqual(len(sample["stations"]), 5)
+            self.assertEqual(sample["daily"], day)
 
     def test_integration_is_repeatable(self):
         with tempfile.TemporaryDirectory() as temp:

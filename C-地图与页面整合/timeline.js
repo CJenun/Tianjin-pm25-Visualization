@@ -11,7 +11,6 @@
   const LEFT = 57;
   const RIGHT = 875;
   const TOP = 32;
-  const BASELINE = 236;
   const OVERVIEW_TOP = 9;
   const OVERVIEW_BOTTOM = 62;
 
@@ -24,7 +23,7 @@
     };
   }
 
-  function createTimeline(container, {filters, daily, stations}) {
+  function createTimeline(container, {filters, daily, stations, controlsContainer, chartHeight = 277}) {
     const {startDate: first, endDate: last} = filters.bounds;
     const stationNames = new Map(stations.map(({id, name}) => [id, name]));
     const origin = parseDate(first);
@@ -42,16 +41,19 @@
       });
     }
     const network = valuesFor(null);
-    const chartHeight = 277;
+    const baseline = chartHeight - 41;
     const panel = d3.select(container).classed('pm25-timeline', true);
-    const status = panel.append('p').attr('class', 'trend-status').attr('aria-live', 'polite');
     const shell = panel.append('div').attr('class', 'trend-chart');
     const main = shell.append('svg').attr('viewBox', `0 0 ${VIEW_WIDTH} ${chartHeight}`)
       .attr('role', 'img').attr('aria-label', '所选范围的 PM2.5 日均折线图');
     const tip = shell.append('div').attr('class', 'trend-tooltip').attr('role', 'tooltip').attr('hidden', true);
-    const overview = panel.append('svg').attr('viewBox', `0 0 ${VIEW_WIDTH} 90`)
+    const controls = controlsContainer ? d3.select(controlsContainer).classed('pm25-timeline', true) : panel;
+    const overviewWidth = controlsContainer ? 450 : VIEW_WIDTH;
+    const overviewLeft = controlsContainer ? 13 : LEFT;
+    const overviewRight = controlsContainer ? overviewWidth - 16 : RIGHT;
+    const overview = controls.append('svg').attr('viewBox', `0 0 ${overviewWidth} 90`)
       .attr('role', 'img').attr('aria-label', '拖选日期范围的 PM2.5 概览');
-    const dateForm = panel.append('form').attr('class', 'trend-dates');
+    const dateForm = controls.append('form').attr('class', 'trend-dates');
     function dateInput(label) {
       const field = dateForm.append('label').text(label);
       return field.append('input').attr('type', 'date').attr('required', true).attr('min', first).attr('max', last).node();
@@ -93,11 +95,11 @@
       const domain = firstIndex === lastIndex ? [new Date(+start - DAY / 2), new Date(+end + DAY / 2)] : [start, end];
       const x = d3.scaleUtc().domain(domain).range([LEFT, RIGHT]);
       const y = d3.scaleLinear().domain([0, Math.max(10, d3.max(network, d => d.value) ?? 0, d3.max(series, d => d.value) ?? 0)])
-        .nice().range([BASELINE, TOP]);
+        .nice().range([baseline, TOP]);
       main.append('text').attr('class', 'trend-unit').attr('x', LEFT).attr('y', 19).text('浓度/μg/m³');
       main.append('g').attr('class', 'trend-grid').attr('transform', `translate(${LEFT},0)`)
         .call(d3.axisLeft(y).ticks(5).tickSize(LEFT - RIGHT));
-      main.append('g').attr('class', 'trend-axis').attr('transform', `translate(0,${BASELINE})`).call(dateAxis(x, start, end));
+      main.append('g').attr('class', 'trend-axis').attr('transform', `translate(0,${baseline})`).call(dateAxis(x, start, end));
       const valid = selected.filter(d => d.value !== undefined);
       if (valid.length) {
         main.append('path').datum(selected).attr('class', 'trend-line').attr('d', line(x, y));
@@ -112,7 +114,7 @@
       }
       const marker = main.append('circle').attr('class', 'trend-marker').attr('r', 5).attr('visibility', 'hidden');
       main.append('rect').attr('class', 'trend-surface').attr('x', LEFT).attr('y', TOP)
-        .attr('width', RIGHT - LEFT).attr('height', BASELINE - TOP).attr('fill', 'transparent')
+        .attr('width', RIGHT - LEFT).attr('height', baseline - TOP).attr('fill', 'transparent')
         .on('pointermove', event => {
           const candidate = dayAt(x.invert(d3.pointer(event, main.node())[0])) - firstIndex;
           const point = selected[Math.max(0, Math.min(selected.length - 1, candidate))];
@@ -130,18 +132,18 @@
         });
     }
 
-    const overviewX = d3.scaleUtc().domain([origin, dateAt(length)]).range([LEFT, RIGHT]);
+    const overviewX = d3.scaleUtc().domain([origin, dateAt(length)]).range([overviewLeft, overviewRight]);
     const overviewY = d3.scaleLinear().domain([0, Math.max(10, d3.max(network, d => d.value) ?? 0)])
       .range([OVERVIEW_BOTTOM, OVERVIEW_TOP]);
-    overview.append('rect').attr('class', 'trend-overview-background').attr('x', LEFT).attr('y', OVERVIEW_TOP)
-      .attr('width', RIGHT - LEFT).attr('height', OVERVIEW_BOTTOM - OVERVIEW_TOP);
+    overview.append('rect').attr('class', 'trend-overview-background').attr('x', overviewLeft).attr('y', OVERVIEW_TOP)
+      .attr('width', overviewRight - overviewLeft).attr('height', OVERVIEW_BOTTOM - OVERVIEW_TOP);
     const overviewLine = overview.append('path').attr('class', 'trend-line');
     const overviewPoints = overview.append('g');
     const overviewMarkX = date => overviewX(new Date(+date + DAY / 2));
     const overviewAxisX = overviewX.copy().domain([new Date(+origin - DAY / 2), new Date(+dateAt(length) - DAY / 2)]);
     overview.append('g').attr('class', 'trend-axis').attr('transform', `translate(0,${OVERVIEW_BOTTOM})`)
       .call(dateAxis(overviewAxisX, origin, dateAt(length - 1)));
-    const brush = d3.brushX().extent([[LEFT, OVERVIEW_TOP], [RIGHT, OVERVIEW_BOTTOM]]).on('end', event => {
+    const brush = d3.brushX().extent([[overviewLeft, OVERVIEW_TOP], [overviewRight, OVERVIEW_BOTTOM]]).on('end', event => {
       if (!event.sourceEvent) return;
       if (!event.selection) {
         filters.setDateRange(first, last);
@@ -179,7 +181,7 @@
           .attr('cx', point => overviewMarkX(point.date)).attr('cy', point => overviewY(point.value));
       }
       const station = selection.stationId === null ? '全部样本站点' : stationNames.get(selection.stationId);
-      status.text(`${station} · ${selection.startDate} 至 ${selection.endDate}`);
+      main.attr('aria-label', `${station}PM2.5日均折线图，${selection.startDate}至${selection.endDate}`);
       startInput.value = selection.startDate;
       endInput.value = selection.endDate;
       dateError.text('');
@@ -189,6 +191,7 @@
     return () => {
       unsubscribe();
       panel.selectAll('*').remove();
+      if (controlsContainer) controls.selectAll('*').remove();
     };
   }
 

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="timeline.css">
   <link rel="stylesheet" href="heatmap.css">
   <link rel="stylesheet" href="map.css">
+  <link rel="stylesheet" href="dashboard.css">
   <script defer src="vendor/d3.v7.js"></script>
   <script defer src="sample-data.js"></script>
   <script defer src="tianjin-boundary.js"></script>
@@ -16,34 +17,62 @@
   <script defer src="station-map.js"></script>
   <script defer src="hourly-data.js"></script>
   <script defer src="heatmap.js"></script>
+  <script defer src="dashboard.js"></script>
+  <script defer src="comparison.js"></script>
   <script defer src="main.js"></script>
 </head>
 <body class="trend-preview">
   <main>
-    <header>
-      <h1>天津 PM2.5 时空可视化</h1>
-      <button id="reset" type="button">重置筛选</button>
+    <header class="hero" id="top">
+      <div class="hero-content">
+        <h1>看见天津的<br><em>PM2.5 变化</em></h1>
+        <div class="hero-figure" aria-label="当前样本包含五个站点、十天、1200条小时记录">
+          <strong>1,200</strong><span>条有效小时记录</span>
+          <div class="hero-figure-meta"><b>05</b> 个站点 <i></i> <b>10</b> 天</div>
+        </div>
+      </div>
     </header>
-    <div class="lab5-layout">
-      <section aria-labelledby="map-title">
-        <h2 id="map-title">天津监测站点</h2>
-        <div id="station-map"></div>
-      </section>
-      <section aria-labelledby="trend-title">
-        <h2 id="trend-title">PM2.5日均变化</h2>
-        <div class="trend-legend"><span><i></i>PM2.5日均浓度</span><span>拖选下方概览或输入起止日期</span></div>
-        <div id="timeline"></div>
-      </section>
-    </div>
-    <section aria-labelledby="heatmap-title">
-      <h2 id="heatmap-title">月份×小时 PM2.5 热力图</h2>
-      <div id="heatmap"></div>
+    <nav class="section-nav" aria-label="页面导航"><a href="#date-title">日期筛选</a><a href="#map-title">站点地图</a><a href="#heatmap-title">小时热力图</a><a href="#summary-title">数据概览</a><a href="#trend-title">日均趋势</a><a href="#comparison-title">站点对比</a></nav>
+    <section class="dashboard-controls" aria-label="全局筛选">
+      <div class="controls-actions"><label for="station-select">监测站</label><select id="station-select" aria-label="选择监测站"><option value="">全部站点</option></select><button id="reset" type="button">重置筛选</button><button id="export-hourly" type="button">导出CSV</button></div>
     </section>
-    <footer>
-      <a href="https://quotsoft.net/air/">空气质量监测档案</a> ·
-      <a href="https://geojson.cn/data/atlas/tiandi">天津底图（天地图来源，GeoJSON.CN提供）</a> ·
-      <a href="https://docs.datastation.skyviewor.com/data-query/china-pollution/pollution-stations-list/">站点坐标</a>（<a href="https://docs-aliyun.cn-hangzhou.oss.aliyun-inc.com/pdf/DataV-Quick_Start-cn-zh-2017-11-29.pdf">团泊洼坐标资料</a>）
-    </footer>
+    <div class="analysis-layout">
+      <div class="left-column">
+        <section class="date-section" aria-labelledby="date-title">
+          <h2 id="date-title">日期范围</h2>
+          <div id="date-controls"></div>
+          <div class="date-shortcuts">
+            <div class="quick-ranges" role="group" aria-label="快捷日期范围"><button type="button" data-range="2024-01-05,2024-01-14">全部10天</button><button id="show-episode" type="button" data-range="2024-01-11,2024-01-12">高值时段</button><button type="button" data-range="2024-01-10,2024-01-12">升高阶段</button><button type="button" data-range="2024-01-13,2024-01-14">回落阶段</button></div>
+            <div class="range-tools" role="group" aria-label="移动日期范围"><button id="range-prev" type="button" aria-label="所选日期范围前移一天">前移一天</button><button id="range-next" type="button" aria-label="所选日期范围后移一天">后移一天</button></div>
+          </div>
+        </section>
+        <section class="map-section" aria-labelledby="map-title">
+          <h2 id="map-title">天津监测站点</h2>
+          <p class="chart-hint">点击站点筛选图表。</p>
+          <div id="station-map"></div>
+        </section>
+        <section aria-labelledby="heatmap-title">
+          <h2 id="heatmap-title">小时热力图</h2>
+          <p class="chart-hint">点击格子查看明细。</p>
+          <div id="heatmap"></div>
+        </section>
+      </div>
+      <div class="charts-column">
+        <section aria-labelledby="summary-title">
+          <h2 id="summary-title">数据概览</h2>
+          <div id="summary"></div>
+        </section>
+        <section class="trend-section" aria-labelledby="trend-title">
+          <h2 id="trend-title">PM2.5日均变化</h2>
+          <div class="trend-legend"><span><i></i>PM2.5日均浓度</span></div>
+          <div id="timeline"></div>
+        </section>
+        <section aria-labelledby="comparison-title">
+          <h2 id="comparison-title">双站日均对比</h2>
+          <div id="comparison"></div>
+        </section>
+      </div>
+    </div>
   </main>
 </body>
 </html>

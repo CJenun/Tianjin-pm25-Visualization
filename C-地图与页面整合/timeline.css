@@ -11,7 +11,6 @@
 .trend-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .trend-legend i { width: 18px; border-top: 2px solid #4682b4; }
 .pm25-timeline svg { display: block; width: 100%; height: auto; color: #000; background: #fff; }
-.pm25-timeline .trend-status { margin: 8px 0 4px; font-size: 14px; }
 .pm25-timeline .trend-chart { position: relative; }
 .pm25-timeline .trend-axis .domain, .pm25-timeline .trend-axis .tick line { stroke: currentColor; stroke-width: 1; }
 .pm25-timeline .trend-grid .domain { display: none; }
