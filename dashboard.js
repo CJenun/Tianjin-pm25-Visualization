@@ -38,20 +38,26 @@
     const clean = root.pm25HeatmapData.cleanHourly(hourly, stationIds);
     const panel = d3.select(container).classed('pm25-summary', true);
     const metrics = panel.append('div').attr('class', 'summary-metrics');
+    const empty = {text: '—'};
+    const concentration = value => value === null ? empty : {text: format(value), title: format(value) + ' μg/m³'};
     const definitions = [
-      {label: '逐小时记录均值', value: data => data.mean === null ? '—' : `${format(data.mean)} μg/m³`},
-      {label: '最高日均日期', value: data => data.peakDay ? `${format(data.peakDay.value)} μg/m³` : '—', detail: data => data.peakDay?.date ?? '无有效日均值'},
-      {label: '均值最高的小时', value: data => data.peakHour ? `${String(data.peakHour.hour).padStart(2, '0')}:00` : '—', detail: data => data.peakHour ? `${format(data.peakHour.value)} μg/m³` : '无有效小时记录'},
-      {label: '数据覆盖', value: data => `${data.observed}/${data.expected}`, detail: () => '有效小时数/应有小时数'},
+      {label: '平均值', values: data => [concentration(data.mean)]},
+      {prefix: '均值', label: '最高日期', values: data => data.peakDay
+        ? [{text: data.peakDay.date.slice(5), title: data.peakDay.date}, concentration(data.peakDay.value)] : [empty]},
+      {prefix: '均值', label: '最高小时', values: data => data.peakHour
+        ? [{text: `${String(data.peakHour.hour).padStart(2, '0')}:00`}, concentration(data.peakHour.value)] : [empty]},
     ];
     const items = metrics.selectAll('div').data(definitions).join('div').attr('class', 'summary-metric');
-    items.append('h3').text(item => item.label);
-    items.append('strong');
-    items.filter(item => item.detail).append('small');
+    const headings = items.append('h3').attr('aria-label', item => (item.prefix ?? '') + item.label);
+    headings.filter(item => item.prefix).append('span').attr('class', 'summary-metric-prefix').text(item => item.prefix);
+    headings.append('span').text(item => item.label);
+    const values = items.append('div').attr('class', 'summary-metric-values');
     return filters.subscribe(state => {
+      const redraw = values.select('strong').size() > 0;
       const data = summarize(clean, daily, state, stationIds);
-      items.select('strong').text(item => item.value(data));
-      items.select('small').text(item => item.detail(data));
+      values.selectAll('strong').data(item => item.values(data)).join('strong')
+        .text(value => value.text).attr('title', value => value.title ?? null);
+      if (redraw) root.pm25Motion.fade(metrics.node());
     });
   }
 

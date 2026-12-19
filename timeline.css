@@ -22,8 +22,5 @@
 .pm25-timeline .trend-overview-background { fill: #f5f5f5; }
 .pm25-timeline .trend-brush .selection { fill: #4682b4; fill-opacity: .14; stroke: #4682b4; }
 .pm25-timeline .trend-tooltip { position: absolute; pointer-events: none; max-width: 100%; padding: 6px 9px; background: #fff; color: #000; border: 1px solid #000; font-size: 13px; }
-.trend-controls label, .pm25-timeline .trend-dates, .pm25-timeline .trend-dates label { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.pm25-timeline .trend-dates { gap: 10px 16px; font-size: 14px; }
-.trend-preview button, .trend-preview select, .pm25-timeline input, .pm25-timeline button { font: inherit; padding: 5px 9px; color: #000; background: #fff; border: 1px solid #999; border-radius: 0; }
-.trend-preview button, .pm25-timeline button { cursor: pointer; }
-@media (max-width: 700px) { .trend-preview main { padding: 12px; } .pm25-timeline .trend-dates { gap: 8px; } }
+.trend-preview button, .trend-preview select { font: inherit; padding: 5px 9px; color: #000; background: #fff; border: 1px solid #999; border-radius: 0; }
+@media (max-width: 700px) { .trend-preview main { padding: 12px; } }
