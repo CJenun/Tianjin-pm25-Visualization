@@ -24,20 +24,17 @@
 .immersive-page select { border-radius: var(--button-radius); color: #000; }
 .immersive-page button:focus-visible,
 .immersive-page select:focus-visible { outline: 2px solid #2563a5; outline-offset: 2px; }
-.immersive-page .heatmap-modes button[aria-pressed="true"] { background: #2563a5; border-color: #2563a5; color: #fff; }
-.immersive-page .heatmap-modes button[aria-pressed="true"]:hover { background: #194a7f; }
 .immersive-page button:disabled { opacity: .46; cursor: default; }
 
 .tianjin-map, .tianjin-map .map-frame, .street-basemap, .map-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .street-basemap { overflow: hidden; background: #e5edf0; pointer-events: none; }
 .street-basemap .maplibregl-canvas { position: absolute; inset: 0; }
-.map-overlay { display: block; overflow: hidden; touch-action: none; cursor: grab; }
+.map-overlay { display: block; overflow: hidden; touch-action: none; cursor: grab; outline: none; }
 .map-overlay:active { cursor: grabbing; }
 .map-overlay:focus-visible { outline: 2px solid #2563a5; outline-offset: -3px; }
-.map-area { fill: none; stroke: #66757a; stroke-width: 1; stroke-opacity: .50; vector-effect: non-scaling-stroke; }
-.map-street-level .map-area { stroke-opacity: .2; }
+.map-area { fill-opacity: .84; stroke: #fff; stroke-width: 1.3; vector-effect: non-scaling-stroke; cursor: pointer; outline: none; }
+.map-area:focus-visible { stroke: #2563a5; stroke-width: 2.4; }
 .map-city-outline { fill: none; stroke: #000; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
-.map-district-label { fill: #000; stroke: #f8fbf8; paint-order: stroke; stroke-width: 3; font-size: 13px; }
 .has-streets .local-road-layer, .has-streets .local-road-labels { display: none; }
 .local-road { fill: none; stroke: #aab7b8; stroke-width: .6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .road-main { stroke: #9bacb0; stroke-width: 1.3; }
@@ -46,17 +43,15 @@
 .map-street-level .road-secondary { stroke-width: 1.6; }
 .map-street-level .road-main { stroke: #879fa5; stroke-width: 2.6; }
 .local-road-labels text { text-anchor: middle; fill: #000; stroke: #f6f7f3; stroke-width: 3; paint-order: stroke; font-size: 11px; }
-.map-districts, .map-district-labels, .local-road-layer, .local-road-labels, .map-halos { pointer-events: none; }
-.map-station { cursor: pointer; outline: none; }
-.station-leader { stroke: #627b86; stroke-opacity: .75; pointer-events: none; }
-.map-dot { stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px #35144d88); }
-.map-station[aria-pressed="true"] .map-dot, .map-station:focus-visible .map-dot { stroke-width: 3; filter: drop-shadow(0 0 2px #461181); }
-.station-badge rect { fill: #fffffffa; stroke: #b5c6cb; filter: drop-shadow(0 3px 5px #1933472b); }
-.map-station[aria-pressed="true"] .station-badge rect, .map-station:focus-visible .station-badge rect { stroke: #7431a8; stroke-width: 2; }
-.map-label, .map-value { fill: #000; font-size: 12px; font-weight: 700; }
-.map-value { font-variant-numeric: tabular-nums; }
+.local-road-layer, .local-road-labels { pointer-events: none; }
+.map-district-tooltip {
+  position: absolute; z-index: 2; display: flex; align-items: baseline; gap: 8px; width: max-content;
+  padding: 7px 11px; border: 1px solid var(--edge); border-radius: 14px;
+  background: var(--surface); box-shadow: var(--shadow); color: #000; font-size: 12px;
+  font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap;
+}
 
-.workspace-header, .hourly-drawer, .analysis-drawer, .map-key, .station-popup, .street-availability {
+.workspace-header, .hourly-drawer, .analysis-drawer, .map-key, .district-popup, .street-availability {
   background: var(--surface);
   border: 1px solid #ffffffdd;
   border-radius: 24px;
@@ -93,7 +88,7 @@
 .drawer-top { display: flex; align-items: baseline; gap: 9px; padding: 0 93px 4px 0; }
 .immersive-page .drawer-top h2 { margin: 0; font-size: 18px; white-space: nowrap; }
 .drawer-top span { font-size: 13px; }
-.drawer-body { display: grid; grid-template-rows: minmax(236px, .92fr) minmax(310px, 1.08fr); flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
+.drawer-body { display: grid; grid-template-rows: minmax(292px, 40%) minmax(310px, 1fr); flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
 .drawer-body section { display: flex; flex-direction: column; min-height: 0; padding: 8px 0 3px; border-top: 1px solid #d7dfe1; }
 .drawer-body h3 { margin: 0 0 3px; font-size: 15px; }
 .drawer-body h3:focus-visible { outline: 2px solid #2563a5; outline-offset: -1px; }
@@ -118,30 +113,19 @@
 @container (max-width: 300px) {
   .trend-heading .summary-metric-prefix { display: none; }
 }
-.drawer-body .trend-section .trend-legend { margin: 4px 0 1px; gap: 5px 14px; font-size: 11px; }
+.drawer-body .trend-section .trend-chart { margin-top: 4px; }
 .hourly-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
 .immersive-page .hourly-drawer h2 { margin: 0; font-size: 18px; white-space: nowrap; }
-.hourly-drawer .heatmap-modes { flex-wrap: nowrap; gap: 3px; }
-.hourly-drawer .heatmap-modes button { padding: 3px 8px; border: 1px solid #c8d4de; border-radius: 999px; font-size: 11px; white-space: nowrap; }
 .hourly-drawer .heatmap-legend { gap: 6px; margin: 3px 0 7px; font-size: 11px; }
 .hourly-drawer .heatmap-legend i { width: 88px; height: 8px; border-radius: 4px; }
 .drawer-body .comparison-chart svg { min-width: 0; }
-.map-workspace .trend-tooltip, .map-workspace .comparison-tooltip { border-color: #b8cbd3; border-radius: 16px; box-shadow: var(--shadow); }
+.map-workspace .trend-tooltip, .map-workspace .comparison-tooltip, .map-workspace .heatmap-tip { border: 1px solid #b8cbd3; border-radius: 16px; box-shadow: var(--shadow); }
 .map-workspace .chart-readout-floating { position: fixed; z-index: 9; width: max-content; max-width: min(290px, 100vw - 24px); padding: 8px 12px; background: #fff; color: #000; font-size: 13px; line-height: 1.45; pointer-events: none; }
 .chart-readout time { display: block; margin-bottom: 3px; font-weight: 700; }
 .chart-readout-row { display: flex; justify-content: space-between; gap: 12px; }
 .chart-readout-row strong { color: #000; }
 .chart-readout.is-pinned { cursor: default; }
-.trend-surface, .comparison-surface, .trend-point[role="button"] { cursor: pointer; }
-.trend-point[role="button"] { outline: none; }
-.trend-point[role="button"]:focus-visible:not([aria-pressed="true"]) { stroke: #173448; stroke-width: 1.5; }
-.hour-detail { position: absolute; z-index: 3; width: min(355px, calc(100% - var(--hourly-width) - var(--drawer-width) - 56px)); }
-.hour-detail .heatmap-detail { margin: 0; padding: 10px 12px; border: 1px solid #ffffffdd; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); }
-.hour-detail .heatmap-detail-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
-.hour-detail .heatmap-detail-metrics strong { font-size: 14px; white-space: nowrap; }
-.hour-detail .heatmap-detail-stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 14px; margin-top: 7px; padding-top: 6px; border-top: 1px solid #d7dfe1; }
-.hour-detail .heatmap-detail-stations li { justify-content: space-between; gap: 4px; font-size: 11px; white-space: nowrap; }
-.map-workspace:not(.drawer-open) .hour-detail { display: none; }
+.comparison-surface { cursor: pointer; }
 
 .map-key { position: absolute; bottom: 38px; left: 18px; z-index: 1; display: grid; grid-template-areas: 'label reset' 'scale reset'; column-gap: 0; row-gap: 3px; padding: 8px 12px; font-size: 12px; }
 .map-preview-date { grid-area: label; }
@@ -163,20 +147,18 @@
 .map-attribution a { color: #000; }
 .street-availability { position: absolute; left: 18px; bottom: 108px; padding: 4px 10px; font-size: 12px; }
 .drawer-open .street-availability { left: calc(var(--hourly-width) + 32px); }
-.station-popup { position: absolute; z-index: 2; display: flex; gap: 5px; width: max-content; padding: 6px; }
-.station-popup.is-offscreen { visibility: hidden; }
-.station-popup button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+.district-popup { position: absolute; z-index: 2; display: flex; gap: 5px; width: max-content; padding: 6px; }
+.district-popup.is-offscreen { visibility: hidden; }
+.district-popup button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
 
 @media (prefers-reduced-motion: no-preference) {
   .immersive-page button, .immersive-page select {
     transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
   }
   .workspace-date #date-toggle::after { transition: transform 180ms ease-out; }
-  .map-overlay radialGradient { transition: color 200ms linear; }
-  .map-dot { transition: fill 200ms linear, stroke-width 160ms ease-out, filter 160ms ease-out; }
-  .station-badge rect { transition: stroke 160ms ease-out, stroke-width 160ms ease-out; }
+  .map-area { transition: fill 180ms linear, stroke 160ms ease-out, stroke-width 160ms ease-out; }
   .map-zoom, .map-key { transition: right 220ms ease-out, bottom 220ms ease-out; }
-  .map-workspace .chart-readout-floating, .map-workspace .heatmap-float-tip, .map-clear-hour {
+  .map-workspace .chart-readout-floating, .map-clear-hour {
     animation: show-reading 120ms ease-out;
   }
   @keyframes show-reading {
@@ -196,18 +178,10 @@
   .hourly-drawer { width: min(100%, 340px); margin-inline: auto; }
   .drawer-body { display: block; overflow: visible; }
   .drawer-body .trend-chart svg, .drawer-body .comparison-chart svg { height: auto; }
-  .hour-detail { width: min(330px, 100% - 24px); }
-  .hour-detail .heatmap-detail { padding: 8px 11px; }
-  .hour-detail .heatmap-detail-metrics, .hour-detail .heatmap-detail-stations li { line-height: 1.25; }
-  .hour-detail .heatmap-detail-stations { row-gap: 2px; }
   .map-key, .street-availability, .drawer-open .map-key, .drawer-open .street-availability { left: 10px; }
   .map-zoom, .drawer-open .map-zoom { right: 10px; }
   .drawer-open .map-zoom, .drawer-open .map-key { bottom: calc(min(47dvh, 410px) + 38px); }
   .drawer-open .street-availability { bottom: calc(min(47dvh, 410px) + 106px); }
-}
-@media (min-width: 600px) and (max-width: 980px) and (max-height: 650px) {
-  .hour-detail { width: min(490px, 100% - 20px); }
-  .hour-detail .heatmap-detail-stations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 400px) {
   .workspace-header h1 { font-size: 17px; }

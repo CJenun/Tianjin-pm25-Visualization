@@ -4,249 +4,218 @@
   const parseDate = d3.utcParse('%Y-%m-%d');
   const dateKey = d3.utcFormat('%Y-%m-%d');
   const valueText = d3.format('.1f');
-  const briefValueText = d3.format('.0f');
-  const DAY = 86400000;
-  const MIN_HOURS = 20;
-  const MAX_HOURS = 24;
-  const VIEW_WIDTH = 900;
-  const LEFT = 57;
-  const RIGHT = 875;
-  const TOP = 32;
-  const OVERVIEW_TOP = 9;
-  const OVERVIEW_BOTTOM = 62;
+  const dayMs = 86400000;
+
+  function spreadAxis(values, width, rankWeight) {
+    const scale = d3.scaleLinear().domain(d3.extent(values)).range([0, width]);
+    const ranks = d3.rank(values);
+    return values.map((value, index) => d3.interpolateNumber(
+      scale(value), width * ranks[index] / Math.max(1, values.length - 1),
+    )(rankWeight));
+  }
+
+  function placeDistricts(districts, width, height) {
+    const projection = d3.geoMercator().scale(1).translate([0, 0]);
+    const projected = districts.map(district => ({...district, point: projection(district.coordinates)}))
+      .sort((a, b) => a.point[0] - b.point[0]);
+    const westToEast = spreadAxis(projected.map(district => district.point[0]), 360, .65);
+    const northToSouth = spreadAxis(projected.map(district => district.point[1]), 195, .85);
+    const placed = projected.map((district, index) => ({...district, x: westToEast[index], y: northToSouth[index]}));
+
+    for (let pass = 0; pass < 135; pass++) {
+      const strength = .2 * Math.max(0, 1 - pass / 100);
+      placed.forEach((district, index) => {
+        district.x += (westToEast[index] - district.x) * strength;
+        district.y += (northToSouth[index] - district.y) * strength;
+      });
+      for (const [index, first] of placed.entries()) {
+        for (let secondIndex = index + 1; secondIndex < placed.length; secondIndex++) {
+          const second = placed[secondIndex];
+          const dx = second.x - first.x;
+          const dy = second.y - first.y;
+          const overlapX = width - Math.abs(dx);
+          const overlapY = height - Math.abs(dy);
+          if (overlapX <= 1e-6 || overlapY <= 1e-6) continue;
+          if (overlapX < overlapY * 2.6) {
+            const shift = (dx < 0 ? -overlapX : overlapX) / 2;
+            first.x -= shift;
+            second.x += shift;
+          } else {
+            const shift = (dy < 0 ? -overlapY : overlapY) / 2;
+            first.y -= shift;
+            second.y += shift;
+          }
+        }
+      }
+    }
+    return placed;
+  }
 
   function dayIndex(rows) {
-    const byStation = d3.group(rows, row => row.stationId, row => row.date);
-    return (stationId, date) => {
-      const row = byStation.get(stationId)?.get(date)?.[0];
-      return row && Number.isInteger(row.validHours) && row.validHours >= MIN_HOURS && row.validHours <= MAX_HOURS
-        && Number.isFinite(row.pm25) && row.pm25 >= 0 ? row : null;
+    const byDistrict = d3.group(rows, row => row.districtId, row => row.date);
+    return (districtId, date) => {
+      const row = byDistrict.get(districtId)?.get(date)?.[0];
+      return row && Number.isInteger(row.validHours) && row.validHours >= 20 && row.validHours <= 24
+        && Number.isFinite(row.pm25) && row.pm25 >= 0 ? row.pm25 : undefined;
     };
   }
 
-  function createTimeline(container, {filters, daily, stations, controlsContainer, chartHeight = 277, chartWidth = VIEW_WIDTH,
-    onPreviewDate, onSelectDate, chartSelections, highStationsByDate, highRule}) {
+  function dateAxis(x, start, end) {
+    const count = d3.utcDay.count(start, end) + 1;
+    const axis = d3.axisBottom(x).tickSizeOuter(0);
+    if (count <= 7) return axis.tickValues(d3.utcDay.range(start, d3.utcDay.offset(end, 1))).tickFormat(d3.utcFormat('%m-%d'));
+    return axis.ticks(6).tickFormat(d3.utcFormat(count > 150 ? '%Y-%m' : '%m-%d'));
+  }
+
+  function trendLine(x, y) {
+    return d3.line().defined(point => point.value !== undefined)
+      .x(point => x(point.date)).y(point => y(point.value));
+  }
+
+  function createTimeline(container, {filters, daily, districts, controlsContainer}) {
     const {startDate: first, endDate: last} = filters.bounds;
-    const stationNames = new Map(stations.map(({id, name}) => [id, name]));
+    const names = new Map(districts.map(({id, name}) => [id, name]));
     const origin = parseDate(first);
-    const length = d3.utcDay.count(origin, parseDate(last)) + 1;
+    const dayAfterLast = d3.utcDay.offset(parseDate(last), 1);
+    const length = d3.utcDay.count(origin, dayAfterLast);
+    const dates = d3.utcDay.range(origin, dayAfterLast);
     const dateAt = day => d3.utcDay.offset(origin, day);
-    const dayAt = value => Math.round((value - origin) / DAY);
+    const dayAt = date => Math.round((date - origin) / dayMs);
     const readDay = dayIndex(daily);
-    function valuesFor(stationId) {
-      const ids = stationId === null ? [...stationNames.keys()] : [stationId];
-      return d3.range(length).map(i => {
-        const date = dateAt(i);
-        const key = dateKey(date);
-        const valid = ids.map(id => readDay(id, key)).filter(Boolean);
-        return {
-          date, value: d3.mean(valid, row => row.pm25), count: valid.length,
-          lowest: d3.least(valid, row => row.pm25), highest: d3.greatest(valid, row => row.pm25),
-        };
-      });
-    }
-    const network = valuesFor(null);
-    const maximum = Math.max(10, d3.max(network, point => point.highest?.pm25) ?? 0);
-    const dateAxisY = chartHeight - (highStationsByDate ? 23 : 41);
-    const baseline = dateAxisY - (highStationsByDate ? 60 : 0);
-    const right = chartWidth - (VIEW_WIDTH - RIGHT);
+    const seriesFor = districtId => dates.map(date => {
+      const key = dateKey(date);
+      const value = districtId === null ? d3.mean(names.keys(), id => readDay(id, key)) : readDay(districtId, key);
+      return {date, value};
+    });
+    const tileWidth = 90;
+    const verticalScale = 1.22;
+    const tileHeight = 50 * verticalScale;
+    const placed = placeDistricts(districts, tileWidth, tileHeight / verticalScale);
+    const westernmost = d3.min(placed, district => district.x);
+    const northernmost = d3.min(placed, district => district.y);
+    const series = placed.map(district => ({id: district.id, name: district.name, values: seriesFor(district.id),
+      x: district.x - westernmost + 35, y: (district.y - northernmost) * verticalScale + 5}));
+    const axisDistrict = d3.least(series, district => district.x);
+    const maximum = Math.max(10, d3.max(series, district => d3.max(district.values, point => point.value)) ?? 0);
+    const tileLeft = 2;
+    const tileRight = tileWidth - 2;
+    const plotTop = 17;
+    const plotBottom = tileHeight - 3;
+    const y = d3.scaleLinear().domain([0, maximum]).nice(2).range([plotBottom, plotTop]);
     const panel = d3.select(container).classed('pm25-timeline', true);
     const shell = panel.append('div').attr('class', 'trend-chart');
-    const main = shell.append('svg').attr('viewBox', `0 0 ${chartWidth} ${chartHeight}`)
-      .attr('role', 'group').attr('aria-label', '所选范围的 PM2.5 日均折线图');
+    const width = Math.ceil(d3.max(series, district => district.x) + tileWidth + 8);
+    const height = Math.ceil(d3.max(series, district => district.y) + tileHeight + 20);
+    const main = shell.append('svg').attr('viewBox', [0, 0, width, height].join(' '))
+      .attr('preserveAspectRatio', 'xMidYMin meet').attr('role', 'group');
     const readout = root.pm25AnalysisData.createChartReadout(shell.node(), main.node(), 'trend-tooltip');
-    const controls = controlsContainer ? d3.select(controlsContainer).classed('pm25-timeline', true) : panel;
-    const overviewWidth = controlsContainer ? 450 : VIEW_WIDTH;
-    const overviewLeft = controlsContainer ? 13 : LEFT;
-    const overviewRight = controlsContainer ? overviewWidth - 16 : RIGHT;
-    const overview = controls.append('svg').attr('viewBox', `0 0 ${overviewWidth} 90`)
-      .attr('role', 'img').attr('aria-label', '拖选日期范围的 PM2.5 概览');
 
-    function line(projectionX, projectionY) {
-      return d3.line().defined(point => point.value !== undefined)
-        .x(point => projectionX(point.date)).y(point => projectionY(point.value));
-    }
-
-    function dateAxis(x, start, end) {
-      const count = d3.utcDay.count(start, end) + 1;
-      const axis = d3.axisBottom(x).tickSizeOuter(0);
-      if (count <= 7) return axis.tickValues(d3.utcDay.range(start, d3.utcDay.offset(end, 1))).tickFormat(d3.utcFormat('%m-%d'));
-      return axis.ticks(6).tickFormat(d3.utcFormat(count > 150 ? '%Y-%m' : '%m-%d'));
-    }
-
-    let previewDate = null;
-    let resetSelection = () => {};
-    function preview(date) {
-      if (date === previewDate) return;
-      previewDate = date;
-      onPreviewDate?.(date);
-    }
-
-    function drawMain(selection, series) {
+    function drawMain(selection) {
       const redraw = main.node().childElementCount > 0;
-      resetSelection(true);
+      readout.hide();
       main.selectAll('*').remove();
-      const firstIndex = dayAt(parseDate(selection.startDate));
-      const lastIndex = dayAt(parseDate(selection.endDate));
-      const selected = series.slice(firstIndex, lastIndex + 1);
-      const ranges = network.slice(firstIndex, lastIndex + 1);
-      const start = selected[0].date;
-      const end = selected[selected.length - 1].date;
-      const domain = firstIndex === lastIndex ? [new Date(+start - DAY / 2), new Date(+end + DAY / 2)] : [start, end];
-      const x = d3.scaleUtc().domain(domain).range([LEFT, right]);
-      const y = d3.scaleLinear().domain([0, maximum]).nice().range([baseline, TOP]);
-      const highCounts = highStationsByDate?.(selection);
-      main.append('text').attr('class', 'trend-unit').attr('x', LEFT).attr('y', 19).text('浓度/μg/m³');
-      main.append('g').attr('class', 'trend-grid').attr('transform', `translate(${LEFT},0)`)
-        .call(d3.axisLeft(y).ticks(5).tickSize(LEFT - right));
-      main.append('g').attr('class', 'trend-axis').attr('transform', `translate(0,${dateAxisY})`).call(dateAxis(x, start, end));
-      const comparable = point => (point?.count ?? 0) >= 2;
-      const area = d3.area().defined(comparable).x(point => x(point.date))
-        .y0(point => y(point.lowest.pm25)).y1(point => y(point.highest.pm25));
-      main.append('path').datum(ranges).attr('class', 'trend-range').attr('d', area);
-      main.selectAll('.trend-range-single').data(ranges.filter((point, i) =>
-        comparable(point) && !comparable(ranges[i - 1]) && !comparable(ranges[i + 1])))
-        .join('line').attr('class', 'trend-range-single')
-        .attr('x1', point => x(point.date)).attr('x2', point => x(point.date))
-        .attr('y1', point => y(point.lowest.pm25)).attr('y2', point => y(point.highest.pm25));
-      const valid = selected.filter(d => d.value !== undefined);
-      const name = selection.stationId === null ? '全站均值' : stationNames.get(selection.stationId);
-      if (valid.length) {
-        main.append('path').datum(selected).attr('class', 'trend-line').attr('d', line(x, y));
-        main.selectAll('.trend-point').data(valid.filter((point) => {
-          if (selected.length < 50) return true;
-          const i = dayAt(point.date) - firstIndex;
-          return selected[i - 1]?.value === undefined && selected[i + 1]?.value === undefined;
-        })).join('circle').attr('class', 'trend-point').attr('cx', d => x(d.date)).attr('cy', d => y(d.value)).attr('r', 3)
-          .attr('role', 'button').attr('tabindex', 0)
-          .attr('aria-label', point => dateKey(point.date) + ' ' + name + ' ' + valueText(point.value) + '微克每立方米');
-      } else {
-        main.append('text').attr('class', 'trend-empty').attr('x', (LEFT + right) / 2).attr('y', 130)
-          .attr('text-anchor', 'middle').text('所选范围无有效日均值');
-      }
-      if (highCounts) {
-        const stripBottom = dateAxisY - 2;
-        const highY = d3.scaleLinear([0, Math.max(1, stations.length)], [stripBottom, baseline + 13]);
-        const barWidth = Math.min(18, (right - LEFT) / selected.length * .55);
-        const strips = main.append('g').attr('class', 'trend-high-strip').attr('aria-label', '高值站点数 ' + highRule);
-        strips.append('title').text(highRule);
-        const readings = selected.map(({date}) => ({date, count: highCounts.get(dateKey(date)) ?? 0}));
-        strips.selectAll('rect').data(readings.filter(row => row.count)).join('rect')
-          .attr('class', 'trend-high-count').attr('x', row => x(row.date) - barWidth / 2)
-          .attr('y', row => highY(row.count)).attr('width', barWidth)
-          .attr('height', row => stripBottom - highY(row.count)).attr('rx', 2)
-          .attr('data-date', row => dateKey(row.date)).attr('data-count', row => row.count);
-        if (selected.length <= 12) {
-          strips.selectAll('text').data(readings).join('text').attr('class', 'trend-high-label')
-            .attr('text-anchor', 'middle').attr('x', row => x(row.date)).attr('y', row => highY(row.count) - 4)
-            .text(row => row.count);
-        }
-      }
-      const guide = main.append('line').attr('class', 'trend-date-guide').attr('y1', TOP).attr('y2', dateAxisY)
-        .attr('visibility', 'hidden');
-      const marker = main.append('circle').attr('class', 'trend-marker').attr('r', 5).attr('visibility', 'hidden')
-        .attr('pointer-events', 'none');
-      const surface = main.append('rect').attr('class', 'trend-surface').attr('x', LEFT).attr('y', TOP)
-        .attr('width', right - LEFT).attr('height', dateAxisY - TOP).attr('fill', 'transparent');
-      const points = main.selectAll('.trend-point').raise();
-      const drawn = new Set(points.data());
-      let pinned = null;
-      let pinnedPointer;
+      const start = parseDate(selection.startDate);
+      const end = parseDate(selection.endDate);
+      const firstIndex = dayAt(start);
+      const lastIndex = dayAt(end);
+      const domain = firstIndex === lastIndex ? [new Date(+start - dayMs / 2), new Date(+end + dayMs / 2)] : [start, end];
+      const x = d3.scaleUtc().domain(domain).range([tileLeft, tileRight]);
+      const ticks = y.ticks(2);
+      main.attr('aria-label', '天津16区PM2.5日均趋势，按地理方位排列，'
+        + selection.startDate + '至' + selection.endDate + '，统一浓度刻度0至' + y.domain()[1] + '微克每立方米');
 
-      function nearest(px) {
-        const index = dayAt(x.invert(px)) - firstIndex;
-        return selected[Math.max(0, Math.min(selected.length - 1, index))];
-      }
+      main.append('text').attr('class', 'trend-north').attr('x', width - 20).attr('y', 23)
+        .attr('text-anchor', 'middle').attr('aria-hidden', 'true').text('↑ 北');
 
-      function show(point, detailed, pointer) {
-        const date = dateKey(point.date);
-        const format = detailed ? valueText : briefValueText;
-        const reading = value => value === undefined ? '缺测' : format(value) + ' μg/m³';
-        const rows = [{label: name, value: reading(point.value)}];
-        const range = network[dayAt(point.date)];
-        if (detailed && comparable(range)) {
-          rows.push({label: '最低 ' + stationNames.get(range.lowest.stationId), value: reading(range.lowest.pm25)},
-            {label: '最高 ' + stationNames.get(range.highest.stationId), value: reading(range.highest.pm25), bold: true});
-        }
-        if (detailed && highCounts) rows.push({label: '高值站点', value: (highCounts.get(date) ?? 0) + '站'});
-        const px = x(point.date);
-        const py = point.value === undefined ? TOP : y(point.value);
-        guide.attr('x1', px).attr('x2', px).attr('visibility', detailed ? 'hidden' : 'visible');
-        marker.attr('cx', px).attr('cy', py).attr('r', detailed ? 5.5 : 4.5)
-          .attr('visibility', point.value !== undefined && !drawn.has(point) ? 'visible' : 'hidden');
-        points.attr('r', item => item === pinned ? 5.5 : item === point && !detailed ? 4.5 : 3);
-        readout.show(date, rows, px, py, detailed, pointer);
-      }
+      const tiles = main.selectAll('.trend-series').data(series, district => district.id).join('g')
+        .attr('class', 'trend-series').attr('data-district', district => district.id)
+        .attr('transform', district => 'translate(' + district.x + ',' + district.y + ')');
+      tiles.append('text').attr('class', 'trend-district-name')
+        .attr('x', tileWidth / 2).attr('y', 14).attr('text-anchor', 'middle').text(district => district.name);
+      tiles.selectAll('line').data(ticks).join('line').attr('class', 'trend-gridline')
+        .attr('x1', tileLeft).attr('x2', tileRight).attr('y1', y).attr('y2', y);
+      const axes = tiles.filter(district => district === axisDistrict)
+        .append('g').attr('class', 'trend-tile-axes').attr('aria-hidden', 'true');
+      axes.append('text').attr('class', 'trend-axis-unit').attr('x', tileLeft - 4).attr('y', 9)
+        .attr('text-anchor', 'end').text('μg/m³');
+      axes.append('g').attr('class', 'trend-key-y').attr('transform', 'translate(' + tileLeft + ',0)')
+        .call(d3.axisLeft(y).tickValues(ticks).tickSize(3).tickSizeOuter(0));
+      axes.append('g').attr('class', 'trend-key-x').attr('transform', 'translate(0,' + plotBottom + ')')
+        .call(d3.axisBottom(x).tickValues(firstIndex === lastIndex ? [start] : [start, end])
+          .tickSize(3).tickSizeOuter(0).tickFormat(d3.utcFormat('%m-%d')));
+      const line = trendLine(x, y);
+      const visibleValues = district => district.values.slice(firstIndex, lastIndex + 1);
+      tiles.append('path').attr('class', 'trend-line').attr('d', district => line(visibleValues(district)));
+      tiles.each(function (district) {
+        const values = visibleValues(district);
+        const isolated = values.filter((point, index) => point.value !== undefined
+          && values[index - 1]?.value === undefined && values[index + 1]?.value === undefined);
+        d3.select(this).selectAll('circle').data(isolated).join('circle').attr('class', 'trend-point')
+          .attr('r', 2).attr('cx', point => x(point.date)).attr('cy', point => y(point.value));
+      });
+      const marker = main.append('circle').attr('class', 'trend-hover-point').attr('r', 3.5)
+        .attr('pointer-events', 'none').attr('visibility', 'hidden');
+      let keyboardIndex = firstIndex;
 
-      function clearHover() {
-        preview(null);
-        if (pinned) {
-          show(pinned, true, pinnedPointer);
-          return;
-        }
-        guide.attr('visibility', 'hidden');
+      function show(district, index, pointer) {
+        const {date, value} = district.values[index];
+        const px = district.x + x(date);
+        const py = district.y + (value === undefined ? (plotTop + plotBottom) / 2 : y(value));
+        const reading = value === undefined ? '缺测' : valueText(value) + ' μg/m³';
+        marker.attr('cx', px).attr('cy', py).attr('visibility', value === undefined ? 'hidden' : 'visible');
+        readout.show(dateKey(date), [{label: district.name, value: reading}], px, py, false, pointer);
+      }
+      function hide() {
         marker.attr('visibility', 'hidden');
-        points.attr('r', 3);
         readout.hide();
       }
 
-      function inspect(point, pointer) {
-        preview(dateKey(point.date));
-        show(point, point === pinned, pointer);
+      function focusReading(target, district) {
+        const {date, value} = district.values[keyboardIndex];
+        target.setAttribute('aria-label', district.name + ' ' + dateKey(date) + '，'
+          + (value === undefined ? '缺测' : valueText(value) + '微克每立方米'));
+        show(district, keyboardIndex);
       }
-
-      function syncSelection() {
-        points.attr('aria-pressed', item => item === pinned);
-        clearHover();
-      }
-
-      function select(point, pointer) {
-        pinned = pinned === point ? null : point;
-        pinnedPointer = pinned ? pointer : undefined;
-        onSelectDate?.(pinned ? dateKey(pinned.date) : null);
-        syncSelection();
-      }
-
-      resetSelection = notify => {
-        const hadSelection = !!pinned;
-        pinned = null;
-        pinnedPointer = undefined;
-        if (notify && hadSelection) onSelectDate?.(null);
-        syncSelection();
-      };
-
-      main.on('pointermove.inspect', event => {
-        const [px, py] = d3.pointer(event, main.node());
-        if (px < LEFT - 6 || px > right + 6 || py < TOP - 6 || py > dateAxisY) return clearHover();
-        inspect(nearest(px), [px, py]);
-      }).on('pointerleave.inspect pointercancel.inspect', clearHover);
-      surface.on('click', event => {
-        const pointer = d3.pointer(event, main.node());
-        select(nearest(pointer[0]), pointer);
-      });
-      points.on('focus', (_, point) => inspect(point)).on('blur', clearHover)
-        .on('click', (event, point) => select(point, event.detail ? d3.pointer(event, main.node()) : undefined))
-        .on('keydown', (event, point) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
+      tiles.append('rect').attr('class', 'trend-tile-hit')
+        .attr('x', 1).attr('y', 1).attr('width', tileWidth - 2).attr('height', tileHeight - 2)
+        .attr('rx', 4).attr('fill', 'transparent').attr('tabindex', 0).attr('role', 'img')
+        .attr('aria-label', district => district.name + '日均趋势')
+        .on('pointerenter pointermove', (event, district) => {
+          if (event.pointerType === 'touch') return;
+          const pointer = d3.pointer(event, main.node());
+          const index = dayAt(x.invert(pointer[0] - district.x));
+          show(district, Math.max(firstIndex, Math.min(lastIndex, index)), pointer);
+        }).on('focus', (event, district) => focusReading(event.currentTarget, district))
+        .on('pointerleave pointercancel blur', hide)
+        .on('keydown', (event, district) => {
+          const direction = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+          if (!direction) return;
           event.preventDefault();
-          select(point);
+          keyboardIndex = Math.max(firstIndex, Math.min(lastIndex, keyboardIndex + direction));
+          focusReading(event.currentTarget, district);
         });
-      syncSelection();
       if (redraw) root.pm25Motion.fade(main.node());
     }
 
-    const overviewX = d3.scaleUtc().domain([origin, dateAt(length)]).range([overviewLeft, overviewRight]);
-    const overviewY = d3.scaleLinear().domain([0, Math.max(10, d3.max(network, d => d.value) ?? 0)])
-      .range([OVERVIEW_BOTTOM, OVERVIEW_TOP]);
-    overview.append('rect').attr('class', 'trend-overview-background').attr('x', overviewLeft).attr('y', OVERVIEW_TOP)
-      .attr('width', overviewRight - overviewLeft).attr('height', OVERVIEW_BOTTOM - OVERVIEW_TOP);
+    const controls = d3.select(controlsContainer).classed('pm25-timeline', true);
+    const overviewWidth = 450;
+    const overviewLeft = 13;
+    const overviewRight = overviewWidth - 16;
+    const overviewTop = 9;
+    const overviewBottom = 62;
+    const overview = controls.append('svg').attr('viewBox', '0 0 ' + overviewWidth + ' 90')
+      .attr('role', 'img').attr('aria-label', '拖选日期范围的 PM2.5 概览');
+    const overviewX = d3.scaleUtc().domain([origin, dayAfterLast]).range([overviewLeft, overviewRight]);
+    const overviewY = d3.scaleLinear().range([overviewBottom, overviewTop]);
+    overview.append('rect').attr('class', 'trend-overview-background').attr('x', overviewLeft).attr('y', overviewTop)
+      .attr('width', overviewRight - overviewLeft).attr('height', overviewBottom - overviewTop);
     const overviewLine = overview.append('path').attr('class', 'trend-line');
     const overviewPoints = overview.append('g');
-    const overviewMarkX = date => overviewX(new Date(+date + DAY / 2));
-    const overviewAxisX = overviewX.copy().domain([new Date(+origin - DAY / 2), new Date(+dateAt(length) - DAY / 2)]);
-    overview.append('g').attr('class', 'trend-axis').attr('transform', `translate(0,${OVERVIEW_BOTTOM})`)
+    const markX = date => overviewX(new Date(+date + dayMs / 2));
+    const overviewAxisX = overviewX.copy().domain([new Date(+origin - dayMs / 2), new Date(+dayAfterLast - dayMs / 2)]);
+    overview.append('g').attr('class', 'trend-axis').attr('transform', 'translate(0,' + overviewBottom + ')')
       .call(dateAxis(overviewAxisX, origin, dateAt(length - 1)));
-    const brush = d3.brushX().extent([[overviewLeft, OVERVIEW_TOP], [overviewRight, OVERVIEW_BOTTOM]]).on('end', event => {
+    const brush = d3.brushX().extent([[overviewLeft, overviewTop], [overviewRight, overviewBottom]]).on('end', event => {
       if (!event.sourceEvent) return;
       if (!event.selection) {
         filters.setDateRange(first, last);
@@ -267,38 +236,35 @@
         return;
       }
       const ends = [parseDate(selection.startDate), d3.utcDay.offset(parseDate(selection.endDate), 1)].map(overviewX);
-      if (!active || active.some((px, i) => Math.abs(px - ends[i]) > .01)) brushLayer.call(brush.move, ends);
+      if (!active || active.some((px, index) => Math.abs(px - ends[index]) > .01)) brushLayer.call(brush.move, ends);
     }
 
-    let previousStation;
-    let series;
+    const network = seriesFor(null);
+    let lastDistrict;
+    let lastRange;
     const unsubscribe = filters.subscribe(selection => {
-      if (previousStation !== selection.stationId) {
-        previousStation = selection.stationId;
-        series = selection.stationId === null ? network : valuesFor(selection.stationId);
-        overviewY.domain([0, Math.max(10, d3.max(network, d => d.value) ?? 0, d3.max(series, d => d.value) ?? 0)]);
-        overviewLine.datum(series).attr('d', line(overviewMarkX, overviewY));
-        overviewPoints.selectAll('circle').data(series.filter((point, i) => point.value !== undefined
-          && series[i - 1]?.value === undefined && series[i + 1]?.value === undefined))
+      if (lastDistrict !== selection.districtId) {
+        lastDistrict = selection.districtId;
+        const points = lastDistrict === null ? network : seriesFor(lastDistrict);
+        overviewY.domain([0, Math.max(10, d3.max(network, point => point.value) ?? 0, d3.max(points, point => point.value) ?? 0)]);
+        overviewLine.datum(points).attr('d', trendLine(markX, overviewY));
+        overviewPoints.selectAll('circle').data(points.filter((point, index) => point.value !== undefined
+          && points[index - 1]?.value === undefined && points[index + 1]?.value === undefined))
           .join('circle').attr('class', 'trend-point').attr('r', 2)
-          .attr('cx', point => overviewMarkX(point.date)).attr('cy', point => overviewY(point.value));
+          .attr('cx', point => markX(point.date)).attr('cy', point => overviewY(point.value));
       }
-      const station = selection.stationId === null ? '全部样本站点' : stationNames.get(selection.stationId);
-      main.attr('aria-label', `${station}PM2.5日均折线图，${selection.startDate}至${selection.endDate}`
-        + (highStationsByDate ? '，含各站日均范围和高值站点数' : ''));
+      const range = selection.startDate + '|' + selection.endDate;
+      if (lastRange === range) return;
+      lastRange = range;
       syncBrush(selection);
-      drawMain(selection, series);
+      drawMain(selection);
     });
-    chartSelections?.on('select.trend', source => {
-      if (source !== 'trend') resetSelection(false);
-    });
+
     return () => {
-      resetSelection(true);
       unsubscribe();
-      chartSelections?.on('select.trend', null);
       readout.remove();
       panel.selectAll('*').remove();
-      if (controlsContainer) controls.selectAll('*').remove();
+      controls.selectAll('*').remove();
     };
   }
 

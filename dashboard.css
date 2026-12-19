@@ -44,7 +44,7 @@
 .summary-metric-values { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .summary-metric strong { font-size: clamp(18px, 1.5vw, 22px); font-weight: 750; line-height: 1.2; }
 
-.pm25-comparison, .comparison-heading { --first-station-shade: #cbdff2; --second-station-shade: #cde7da; }
+.pm25-comparison, .comparison-heading { --first-district-shade: #cbdff2; --second-district-shade: #cde7da; }
 .comparison-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; container-type: inline-size; }
 .comparison-heading h3 { flex: none; white-space: nowrap; }
 .comparison-actions, .comparison-caption, .comparison-controls, .comparison-controls label, .comparison-legend {
@@ -56,20 +56,20 @@
 .comparison-caption .comparison-actions { margin-left: auto; }
 .comparison-controls { gap: 6px; min-height: 26px; }
 .comparison-controls label { gap: 3px; font-size: 11px; font-weight: 700; }
-.comparison-station-key { min-width: 11px; border-bottom: 3px solid var(--station-color); text-align: center; line-height: 1.2; }
+.comparison-district-key { min-width: 11px; border-bottom: 3px solid var(--district-color); text-align: center; line-height: 1.2; }
 .comparison-controls select { width: 74px; padding: 3px 3px 3px 5px; font-size: 11px; }
 .comparison-legend { gap: 8px; }
 .comparison-legend span, .comparison-reference-legend {
   display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap;
 }
 .comparison-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
-.comparison-legend .comparison-range-key { height: 10px; border: 1px solid #b3c0c0; background: linear-gradient(90deg, var(--first-station-shade) 50%, var(--second-station-shade) 50%); }
+.comparison-legend .comparison-range-key { height: 10px; border: 1px solid #b3c0c0; background: linear-gradient(90deg, var(--first-district-shade) 50%, var(--second-district-shade) 50%); }
 .comparison-reference-legend i { width: 12px; border-top: 1px dashed #000; }
 @container (max-width: 350px) {
   .drawer-body .comparison-heading h3 { font-size: 13px; }
   .comparison-controls { gap: 4px; }
-  .comparison-station-key { display: none; }
-  .comparison-controls select { width: 65px; padding-inline: 3px 1px; box-shadow: inset 0 -2px var(--station-color); }
+  .comparison-district-key { display: none; }
+  .comparison-controls select { width: 65px; padding-inline: 3px 1px; box-shadow: inset 0 -2px var(--district-color); }
   .comparison-legend i { width: 9px; }
   .comparison-legend span { gap: 3px; font-size: 10px; }
 }
@@ -89,8 +89,8 @@
 .comparison-point { stroke: #fff; stroke-width: 1.5; }
 .comparison-point:hover, .comparison-point:focus-visible { stroke: #173448; stroke-width: 2.5; outline: none; }
 .comparison-hover-points circle, .comparison-peak { stroke: #fff; stroke-width: 1.55; }
-.comparison-range.is-first { fill: var(--first-station-shade); }
-.comparison-range.is-second { fill: var(--second-station-shade); }
+.comparison-range.is-first { fill: var(--first-district-shade); }
+.comparison-range.is-second { fill: var(--second-district-shade); }
 .comparison-guide { stroke: #396771; stroke-width: 1; stroke-dasharray: 4 4; }
 .comparison-tooltip {
   position: absolute; z-index: 1; width: max-content; max-width: 100%; padding: 6px 9px;
@@ -98,19 +98,9 @@
 }
 .comparison-empty { margin: 0; font-size: 12px; }
 
-.trend-section .trend-legend { font-size: 13px; margin-bottom: 6px; }
-.trend-section .trend-legend i { border-color: #2563a5; }
-.trend-section .trend-legend b { font-weight: inherit; }
-.trend-section .trend-legend .trend-range-key { height: 10px; border: 1px solid #96b7dc; background: #dbe9f7; }
-.trend-section .trend-legend .trend-high-key { width: 11px; height: 10px; border: 0; border-radius: 2px; background: #238154; }
-.trend-high-count { fill: #238154; }
-.trend-high-label { fill: #000; font-size: 11px; }
-.trend-section .trend-range { fill: #dbe9f7; }
-.trend-section .trend-range-single { stroke: #dbe9f7; stroke-width: 12; }
-.trend-section .trend-date-guide { stroke: #396771; stroke-width: 1; stroke-dasharray: 4 4; }
 .trend-section .trend-tooltip { width: max-content; white-space: pre-line; }
 .pm25-timeline .trend-line { stroke: #2563a5; stroke-width: 2.5; }
-.pm25-timeline .trend-point, .pm25-timeline .trend-marker { fill: #2563a5; }
+.pm25-timeline .trend-point { fill: #2563a5; }
 .pm25-timeline .trend-brush .selection { fill: #2563a5; stroke: #2563a5; }
 
 @media (max-width: 900px) { .analysis-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .charts-column { padding: 16px 0 0; border-left: 0; border-top: 1px solid #ddd; } }

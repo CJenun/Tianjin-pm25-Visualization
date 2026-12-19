@@ -3,22 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>天津PM2.5监测地图</title>
+  <title>天津PM2.5分区地图</title>
   <link rel="stylesheet" href="timeline.css">
   <link rel="stylesheet" href="heatmap.css">
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="map.css">
   <script defer src="vendor/d3.v7.js"></script>
   <script defer src="vendor/maplibre-gl.js"></script>
-  <script defer src="sample-data.js"></script>
-  <script defer src="tianjin-boundary.js"></script>
+  <script defer src="district-sample.js"></script>
   <script defer src="local-roads.js"></script>
-  <script defer src="station-locations.js"></script>
   <script defer src="filters.js"></script>
   <script defer src="timeline.js"></script>
-  <script defer src="station-map.js"></script>
-  <script defer src="hourly-data.js"></script>
-  <script defer src="缺测补录.js"></script>
+  <script defer src="district-map.js"></script>
   <script defer src="heatmap.js"></script>
   <script defer src="dashboard.js"></script>
   <script defer src="comparison.js"></script>
@@ -26,10 +22,10 @@
   <script defer src="main.js"></script>
 </head>
 <body class="trend-preview immersive-page">
-  <main class="map-workspace" aria-label="天津PM2.5监测地图">
-    <div id="station-map"></div>
+  <main class="map-workspace" aria-label="天津PM2.5分区地图">
+    <div id="district-map"></div>
     <header class="workspace-header">
-      <h1>天津<span>PM2.5</span>监测地图</h1>
+      <h1>天津<span>PM2.5</span>分区地图</h1>
       <div class="workspace-date">
         <button type="button" id="date-toggle" aria-controls="date-controls" aria-expanded="false"></button>
         <div class="range-tools" role="group" aria-label="移动日期范围">
@@ -45,7 +41,6 @@
         <section id="view-heatmap" aria-labelledby="heatmap-title">
           <div class="hourly-heading">
             <h2 id="heatmap-title">小时变化</h2>
-            <div id="heatmap-controls" class="pm25-heatmap"></div>
           </div>
           <div id="heatmap"></div>
         </section>
@@ -53,7 +48,7 @@
       <aside class="analysis-drawer" aria-label="PM2.5趋势与对比">
       <div class="drawer-top">
         <h2>监测分析</h2>
-        <span id="drawer-station">全部站点</span>
+        <span id="drawer-district">全市各区</span>
       </div>
       <div class="drawer-body">
         <section id="view-trend" class="trend-section" aria-labelledby="trend-title">
@@ -61,16 +56,11 @@
             <h3 id="trend-title" tabindex="-1">日均趋势</h3>
             <div id="summary" aria-label="PM2.5统计摘要"></div>
           </div>
-          <div class="trend-legend">
-            <span><i></i><b id="trend-series-label">全站平均</b></span>
-            <span><i class="trend-range-key"></i>各站日均范围</span>
-            <span><i class="trend-high-key"></i>高值站点数</span>
-          </div>
           <div id="timeline"></div>
         </section>
         <section id="view-comparison" aria-labelledby="comparison-title">
           <div class="comparison-heading">
-            <h3 id="comparison-title" tabindex="-1">双站浓度对比</h3>
+            <h3 id="comparison-title" tabindex="-1">两区浓度对比</h3>
             <div id="comparison-controls" class="comparison-controls"></div>
           </div>
           <div id="comparison"></div>
@@ -78,7 +68,6 @@
       </div>
       </aside>
     </div>
-    <div id="hour-detail" class="hour-detail pm25-heatmap"></div>
   </main>
 </body>
 </html>

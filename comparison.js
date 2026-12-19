@@ -8,14 +8,14 @@
   const hourMs = 3600000;
   const halfDay = hourMs * 12;
 
-  function compareStations(daily, firstId, secondId, state) {
+  function compareDistricts(daily, firstId, secondId, state) {
     const valid = new Map();
     for (const row of daily) {
       if (row.date < state.startDate || row.date > state.endDate
-          || ![firstId, secondId].includes(row.stationId)
+          || ![firstId, secondId].includes(row.districtId)
           || !Number.isInteger(row.validHours) || row.validHours < 20 || row.validHours > 24
           || !Number.isFinite(row.pm25) || row.pm25 < 0) continue;
-      valid.set(`${row.date}|${row.stationId}`, row.pm25);
+      valid.set(`${row.date}|${row.districtId}`, row.pm25);
     }
     const dates = d3.utcDay.range(parseDate(state.startDate), d3.utcDay.offset(parseDate(state.endDate), 1));
     const series = dates.map(date => {
@@ -62,22 +62,22 @@
     return bands;
   }
 
-  function mountComparison(container, {filters, stations, daily, pairSelection, chartWidth = 920, chartHeight = 500,
+  function mountComparison(container, {filters, districts, daily, pairSelection, chartWidth = 920, chartHeight = 500,
     hourlyAnalysis, onPreviewDate, onSelectDate, chartSelections, controlsContainer}) {
     const panel = d3.select(container).classed('pm25-comparison', true);
-    const names = new Map(stations.map(station => [station.id, station.name]));
+    const names = new Map(districts.map(district => [district.id, district.name]));
     const controls = controlsContainer ? d3.select(controlsContainer) : panel.append('div').attr('class', 'comparison-controls');
-    function stationSelect(slot, color) {
-      const field = controls.append('label').style('--station-color', color);
-      field.append('span').attr('class', 'comparison-station-key')
+    function districtSelect(slot, color) {
+      const field = controls.append('label').style('--district-color', color);
+      field.append('span').attr('class', 'comparison-district-key')
         .attr('aria-hidden', 'true').text(slot);
-      const select = field.append('select').attr('aria-label', '站点 ' + slot).node();
-      for (const station of stations) select.add(new Option(station.name, station.id));
+      const select = field.append('select').attr('aria-label', '区 ' + slot).node();
+      for (const district of districts) select.add(new Option(district.name, district.id));
       return select;
     }
-    const firstSelect = stationSelect('A', colors[0]);
-    const secondSelect = stationSelect('B', colors[1]);
-    const [initialFirst, initialSecond] = pairSelection?.get() ?? [stations[0].id, stations.at(-1).id];
+    const firstSelect = districtSelect('A', colors[0]);
+    const secondSelect = districtSelect('B', colors[1]);
+    const [initialFirst, initialSecond] = pairSelection?.get() ?? [districts[0].id, districts.at(-1).id];
     firstSelect.value = initialFirst;
     secondSelect.value = initialSecond;
     const legend = controls.append('div').attr('class', 'comparison-legend');
@@ -90,7 +90,7 @@
     referenceKey.append('i').attr('aria-hidden', 'true');
     referenceKey.append('b').text('当日均值');
     const actions = caption.append('div').attr('class', 'comparison-actions');
-    const swap = actions.append('button').attr('type', 'button').attr('aria-label', '交换两个站点').text('交换站点');
+    const swap = actions.append('button').attr('type', 'button').attr('aria-label', '交换两个区').text('交换区');
     const backButton = actions.append('button').attr('type', 'button').attr('hidden', true).text('返回总览');
     const chart = panel.append('div').attr('class', 'comparison-chart');
     const svg = chart.append('svg').attr('viewBox', `0 0 ${chartWidth} ${chartHeight}`).attr('role', 'group');
@@ -111,7 +111,7 @@
 
     function distinct() {
       if (firstSelect.value === secondSelect.value) {
-        secondSelect.value = stations.find(station => station.id !== firstSelect.value)?.id || firstSelect.value;
+        secondSelect.value = districts.find(district => district.id !== firstSelect.value)?.id || firstSelect.value;
       }
     }
 
@@ -123,7 +123,7 @@
       const firstId = firstSelect.value;
       const secondId = secondSelect.value;
       pairSelection?.set(firstId, secondId);
-      const data = compareStations(daily, firstId, secondId, state);
+      const data = compareDistricts(daily, firstId, secondId, state);
       const firstName = names.get(firstId);
       const secondName = names.get(secondId);
       const series = data.series.map(row => ({...row, time: +parseDate(row.date) + halfDay}));
@@ -162,10 +162,10 @@
         const detail = !!focus;
         const visibleHours = detail ? hoursByDate.get(focus.date) : hourly;
         const highestGap = detail ? d3.greatest(visibleHours.filter(row => row.delta !== null), row => Math.abs(row.delta)) : null;
-        bandKey.attr('title', (hasHours ? '小时' : '日均') + '差值带，颜色对应浓度较高的站点');
+        bandKey.attr('title', (hasHours ? '小时' : '日均') + '差值带，颜色对应浓度较高的区');
         referenceKey.attr('hidden', detail ? null : true);
         backButton.attr('hidden', detail ? null : true).on('click', event => closeDay(event.detail === 0));
-        svg.attr('aria-label', detail ? focus.date + '双站逐小时浓度与差值' : '双站日均浓度与小时差值带');
+        svg.attr('aria-label', detail ? focus.date + '两区逐小时浓度与差值' : '两区日均浓度与小时差值带');
 
         if (!hasHours && !series.some(row => row.first !== null || row.second !== null)) return;
         const start = detail ? focus.time - halfDay : series[0].time - halfDay;
@@ -399,6 +399,6 @@
     };
   }
 
-  root.pm25ComparisonData = {compareStations, comparisonBands};
+  root.pm25ComparisonData = {compareDistricts, comparisonBands};
   root.mountPm25Comparison = mountComparison;
 })(window);

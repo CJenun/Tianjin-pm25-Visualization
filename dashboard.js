@@ -4,12 +4,12 @@
   const format = d3.format('.1f');
   const DAY = 86400000;
 
-  function summarize(hourly, daily, state, stationIds) {
-    const ids = state.stationId === null ? stationIds : [state.stationId];
+  function summarize(hourly, daily, state, districtIds) {
+    const ids = state.districtId === null ? districtIds : [state.districtId];
     const selected = new Set(ids);
-    const hours = hourly.filter(row => selected.has(row.stationId)
+    const hours = hourly.filter(row => selected.has(row.districtId)
       && row.date >= state.startDate && row.date <= state.endDate);
-    const days = daily.filter(row => selected.has(row.stationId)
+    const days = daily.filter(row => selected.has(row.districtId)
       && row.date >= state.startDate && row.date <= state.endDate
       && Number.isInteger(row.validHours) && row.validHours >= 20 && row.validHours <= 24
       && Number.isFinite(row.pm25) && row.pm25 >= 0);
@@ -33,9 +33,9 @@
     };
   }
 
-  function mountDashboard(container, {filters, stations, daily, hourly}) {
-    const stationIds = stations.map(station => station.id);
-    const clean = root.pm25HeatmapData.cleanHourly(hourly, stationIds);
+  function mountDashboard(container, {filters, districts, daily, hourly}) {
+    const districtIds = districts.map(district => district.id);
+    const clean = root.pm25HeatmapData.cleanHourly(hourly, districtIds);
     const panel = d3.select(container).classed('pm25-summary', true);
     const metrics = panel.append('div').attr('class', 'summary-metrics');
     const empty = {text: '—'};
@@ -54,7 +54,7 @@
     const values = items.append('div').attr('class', 'summary-metric-values');
     return filters.subscribe(state => {
       const redraw = values.select('strong').size() > 0;
-      const data = summarize(clean, daily, state, stationIds);
+      const data = summarize(clean, daily, state, districtIds);
       values.selectAll('strong').data(item => item.values(data)).join('strong')
         .text(value => value.text).attr('title', value => value.title ?? null);
       if (redraw) root.pm25Motion.fade(metrics.node());

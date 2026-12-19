@@ -1,10 +1,10 @@
 (function (root) {
   'use strict';
 
-  function createFilters({startDate, endDate, stationIds}) {
-    const stations = new Set(stationIds);
+  function createFilters({startDate, endDate, districtIds}) {
+    const districts = new Set(districtIds);
     const listeners = new Set();
-    const initial = Object.freeze({startDate, endDate, stationId: null});
+    const initial = Object.freeze({startDate, endDate, districtId: null});
     let current = initial;
 
     function validDate(value) {
@@ -38,9 +38,9 @@
         }
         update({...current, startDate: first, endDate: last});
       },
-      setStation(stationId) {
-        if (stationId !== null && !stations.has(stationId)) throw new RangeError('未知站点');
-        update({...current, stationId});
+      setDistrict(districtId) {
+        if (districtId !== null && !districts.has(districtId)) throw new RangeError('未知行政区');
+        update({...current, districtId});
       },
       reset() {
         update(initial);

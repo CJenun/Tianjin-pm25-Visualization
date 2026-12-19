@@ -1,15 +1,13 @@
 'use strict';
 
-const sample = window.tianjinPm25;
-const stations = sample.stations.map(station => ({...station, coordinates: window.tianjinStationLocations[station.id]}));
+const {domain, districts, hourly, daily, cityBoundary} = window.tianjinDistrictSample;
 const filters = window.createPm25Filters({
-  startDate: sample.domain[0], endDate: sample.domain[1], stationIds: stations.map(station => station.id),
+  startDate: domain[0], endDate: domain[1], districtIds: districts.map(district => district.id),
 });
 const previewDates = d3.dispatch('change');
 const chartSelections = d3.dispatch('select');
-const {hourly, daily} = combineObservations(window.tianjinPm25Hourly || [], window.tianjinPm25Supplements || []);
-const hourlyAnalysis = window.pm25AnalysisData.createHourlyAnalysis(hourly, stations);
-let pair = [stations[0].id, '3327A'];
+const hourlyAnalysis = window.pm25AnalysisData.createHourlyAnalysis(hourly, districts);
+let pair = ['120101', '120118'];
 const pairEvents = d3.dispatch('change');
 const pairSelection = {
   get: () => pair,
@@ -23,31 +21,6 @@ const pairSelection = {
     return () => pairEvents.on('change.' + name, null);
   },
 };
-
-function combineObservations(original, supplements) {
-  const hourKey = row => [row.date, row.stationId, row.hour].join('|');
-  const dayKey = row => [row.date, row.stationId].join('|');
-  const stationIds = new Set(stations.map(station => station.id));
-  const existing = new Set(original.map(hourKey));
-  const updatedDays = new Set();
-  const hourly = original.slice();
-  const [start, end] = sample.domain;
-  for (const row of supplements) {
-    if (!row || !stationIds.has(row.stationId) || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)
-        || row.date < start || row.date > end || !Number.isInteger(row.hour) || row.hour < 0 || row.hour > 23
-        || !Number.isFinite(row.pm25) || row.pm25 < 0 || existing.has(hourKey(row))) continue;
-    hourly.push({date: row.date, stationId: row.stationId, hour: row.hour, pm25: row.pm25});
-    existing.add(hourKey(row));
-    updatedDays.add(dayKey(row));
-  }
-  if (!updatedDays.size) return {hourly, daily: sample.daily};
-  const rebuilt = d3.groups(hourly.filter(row => updatedDays.has(dayKey(row))), dayKey)
-    .map(([, rows]) => ({date: rows[0].date, stationId: rows[0].stationId, validHours: rows.length,
-      pm25: rows.length >= 20 ? d3.mean(rows, row => row.pm25) : null}));
-  const daily = sample.daily.filter(row => !updatedDays.has(dayKey(row))).concat(rebuilt);
-  daily.sort((a, b) => d3.ascending(a.date, b.date) || d3.ascending(a.stationId, b.stationId));
-  return {hourly, daily};
-}
 
 const workspace = document.querySelector('.map-workspace');
 const drawer = document.querySelector('#map-analysis');
@@ -112,19 +85,17 @@ function selectReading(source, date, hour) {
   showReading();
 }
 
-const trendSeriesLabel = document.querySelector('#trend-series-label');
-const drawerStation = document.querySelector('#drawer-station');
-filters.subscribe(({stationId, startDate, endDate}) => {
+const drawerDistrict = document.querySelector('#drawer-district');
+filters.subscribe(({districtId, startDate, endDate}) => {
   if (fixedReading && (fixedReading.date < startDate || fixedReading.date > endDate)) fixedReading = null;
   if (preview && (preview.date < startDate || preview.date > endDate)) preview = null;
   showReading();
-  const name = stations.find(station => station.id === stationId)?.name;
-  trendSeriesLabel.textContent = name ?? '全站平均';
-  drawerStation.textContent = name ?? '全部站点';
+  const name = districts.find(district => district.id === districtId)?.name;
+  drawerDistrict.textContent = name ?? '全市各区';
 });
 
-window.mountTianjinStationMap(document.querySelector('#station-map'), {
-  filters, stations, daily, hourly, boundary: window.tianjinBoundary, cityBoundary: window.tianjinCityBoundary,
+window.mountTianjinDistrictMap(document.querySelector('#district-map'), {
+  filters, districts, daily, hourly, cityBoundary,
   roads: window.tianjinLocalRoads, previewDates,
   clearHour() {
     if (!Number.isInteger(fixedReading?.hour)) return;
@@ -133,28 +104,23 @@ window.mountTianjinStationMap(document.querySelector('#station-map'), {
     chartSelections.call('select', null, null);
     showReading();
   },
-  chooseComparison(stationId, slot) {
-    if (!stationId) return;
+  chooseComparison(districtId, slot) {
+    if (!districtId) return;
     const [first, second] = pairSelection.get();
-    if (slot === 0) pairSelection.set(stationId, second === stationId ? first : second);
-    else pairSelection.set(first === stationId ? second : first, stationId);
+    if (slot === 0) pairSelection.set(districtId, second === districtId ? first : second);
+    else pairSelection.set(first === districtId ? second : first, districtId);
     openView('comparison');
   },
 });
 window.mountPm25Timeline(document.querySelector('#timeline'), {
-  filters, stations, daily, controlsContainer: document.querySelector('#date-controls'), chartWidth: 500, chartHeight: 282,
-  highStationsByDate: hourlyAnalysis.highStationsByDate, highRule: hourlyAnalysis.ruleText,
-  onPreviewDate: date => previewReading('trend', date), onSelectDate: date => selectReading('trend', date), chartSelections,
+  filters, districts, daily, controlsContainer: document.querySelector('#date-controls'),
 });
 window.mountPm25Heatmap(document.querySelector('#heatmap'), {
-  filters, stations, hourly, compact: true, vertical: true, previewDates, hourlyAnalysis,
-  controlsContainer: document.querySelector('#heatmap-controls'), detailContainer: document.querySelector('#hour-detail'),
-  onHourPreview: (date, hour) => previewReading('heatmap', date, hour),
-  onHourSelect: (date, hour) => selectReading('heatmap', date, hour), chartSelections,
+  filters, districts, hourly,
 });
-window.mountPm25Dashboard(document.querySelector('#summary'), {filters, stations, daily, hourly});
+window.mountPm25Dashboard(document.querySelector('#summary'), {filters, districts, daily, hourly});
 window.mountPm25Comparison(document.querySelector('#comparison'), {
-  filters, stations, daily, pairSelection, hourlyAnalysis, chartWidth: 500, chartHeight: 350,
+  filters, districts, daily, pairSelection, hourlyAnalysis, chartWidth: 500, chartHeight: 350,
   controlsContainer: document.querySelector('#comparison-controls'),
   onPreviewDate: (date, hour) => previewReading('comparison', date, hour),
   onSelectDate: (date, hour) => selectReading('comparison', date, hour), chartSelections,
@@ -178,13 +144,13 @@ function shiftRange(days) {
   const state = filters.getState();
   const start = shiftDate(state.startDate, days);
   const end = shiftDate(state.endDate, days);
-  if (start >= sample.domain[0] && end <= sample.domain[1]) filters.setDateRange(start, end);
+  if (start >= domain[0] && end <= domain[1]) filters.setDateRange(start, end);
 }
 previous.addEventListener('click', () => shiftRange(-1));
 next.addEventListener('click', () => shiftRange(1));
 filters.subscribe(state => {
-  previous.disabled = state.startDate <= sample.domain[0];
-  next.disabled = state.endDate >= sample.domain[1];
+  previous.disabled = state.startDate <= domain[0];
+  next.disabled = state.endDate >= domain[1];
   const end = state.endDate.slice(0, 4) === state.startDate.slice(0, 4) ? state.endDate.slice(5) : state.endDate;
   dateToggle.textContent = state.startDate === state.endDate ? state.startDate : state.startDate + ' 至 ' + end;
   dateToggle.setAttribute('aria-label', '日期范围 ' + dateToggle.textContent);
@@ -195,8 +161,8 @@ workspace.addEventListener('keydown', event => {
   if (dateControlsOpen) {
     setDateControls(false);
     dateToggle.focus();
-  } else if (filters.getState().stationId) {
-    filters.setStation(null);
+  } else if (filters.getState().districtId) {
+    filters.setDistrict(null);
   } else if (drawerOpen) {
     setDrawer(false);
     drawerToggle.focus();

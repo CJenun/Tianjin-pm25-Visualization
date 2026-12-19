@@ -54,12 +54,12 @@
     else hide();
   }
 
-  function stationHours(hourly, stations) {
-    const records = new Map(stations.map(({id}) => [id, []]));
-    const rows = root.pm25HeatmapData.cleanHourly(hourly, stations.map(({id}) => id));
+  function districtHours(hourly, districts) {
+    const records = new Map(districts.map(({id}) => [id, []]));
+    const rows = root.pm25HeatmapData.cleanHourly(hourly, districts.map(({id}) => id));
     for (const row of rows) {
       const time = Date.parse(row.date + 'T00:00:00Z') + row.hour * hourMs;
-      if (Number.isFinite(time)) records.get(row.stationId).push({...row, time});
+      if (Number.isFinite(time)) records.get(row.districtId).push({...row, time});
     }
     for (const values of records.values()) values.sort((a, b) => a.time - b.time);
     return records;
@@ -123,34 +123,30 @@
     return {count, value: denominator ? Math.max(-1, Math.min(1, cross / denominator)) : null};
   }
 
-  function createHourlyAnalysis(hourly, stations) {
-    const records = stationHours(hourly, stations);
-    const readingsByHour = d3.rollup([...records.values()].flat(), rows => new Map(rows.map(row => [row.stationId, row.pm25])),
+  function createHourlyAnalysis(hourly, districts) {
+    const records = districtHours(hourly, districts);
+    const readingsByHour = d3.rollup([...records.values()].flat(), rows => new Map(rows.map(row => [row.districtId, row.pm25])),
       row => row.date + '|' + row.hour);
     const widestGap = d3.max(readingsByHour.values(), readings => {
       const [min, max] = d3.extent(readings.values());
       return max - min;
     }) ?? 0;
     const formatDate = d3.utcFormat('%Y-%m-%d');
-    const highHours = [...records].flatMap(([stationId, rows]) => highPeriods(rows).flatMap(period => {
+    const highHours = [...records].flatMap(([districtId, rows]) => highPeriods(rows).flatMap(period => {
       const readings = [];
       for (let time = period.start; time <= period.last; time += hourMs) {
-        readings.push({stationId, date: formatDate(time), hour: new Date(time).getUTCHours(), peak: time === period.peak.time});
+        readings.push({districtId, date: formatDate(time)});
       }
       return readings;
     }));
 
     function visibleHighHours(state) {
-      return inRange(highHours, state).filter(row => state.stationId === null || state.stationId === row.stationId);
+      return inRange(highHours, state).filter(row => state.districtId === null || state.districtId === row.districtId);
     }
 
     return {
-      highStationsByDate(state) {
-        return d3.rollup(visibleHighHours({...state, stationId: null}), rows => new Set(rows.map(row => row.stationId)).size, row => row.date);
-      },
-      highGrid(state, mode) {
-        return d3.group(visibleHighHours(state),
-          row => (mode === 'month' ? row.date.slice(0, 7) : row.date) + '|' + row.hour);
+      highDistrictsByDate(state) {
+        return d3.rollup(visibleHighHours({...state, districtId: null}), rows => new Set(rows.map(row => row.districtId)).size, row => row.date);
       },
       pairCorrelation(first, second, state) {
         return synchronization(hourlyChanges(inRange(records.get(first) ?? [], state)),
@@ -166,7 +162,6 @@
       },
       differenceLimit: Math.max(25, Math.ceil(widestGap / 25) * 25),
       ruleText: '≥' + threshold + ' μg/m³且持续≥' + minimumHours + '小时',
-      ruleDescription: '单站浓度连续至少' + minimumHours + '小时达到' + threshold + ' μg/m³为高值时段',
     };
   }
 
@@ -201,7 +196,7 @@
 
   function createChartReadout(chart, svg, className, {pinBesideChart = false} = {}) {
     const workspace = chart.closest('.map-workspace');
-    const drawer = workspace?.querySelector('.analysis-drawer');
+    const drawer = chart.closest('.analysis-drawer, .hourly-drawer');
     const sheet = workspace?.querySelector('.analysis-panels');
     const view = chart.ownerDocument.defaultView;
     const tip = d3.select(workspace ?? chart).append('div').attr('class', className + ' chart-readout')
@@ -282,7 +277,7 @@
     }};
   }
 
-  root.pm25AnalysisData = {createHourlyAnalysis, stationHours, highPeriods, hourlyChanges, synchronization,
+  root.pm25AnalysisData = {createHourlyAnalysis, districtHours, highPeriods, hourlyChanges, synchronization,
     createChartReadout, mapReadoutPosition};
   root.pm25Motion = {enabled: motionEnabled, fade, disclose};
 })(window);
