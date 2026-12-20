@@ -44,54 +44,36 @@
 .summary-metric-values { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .summary-metric strong { font-size: clamp(18px, 1.5vw, 22px); font-weight: 750; line-height: 1.2; }
 
-.pm25-comparison, .comparison-heading { --first-district-shade: #cbdff2; --second-district-shade: #cde7da; }
 .comparison-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; container-type: inline-size; }
 .comparison-heading h3 { flex: none; white-space: nowrap; }
-.comparison-actions, .comparison-caption, .comparison-controls, .comparison-controls label, .comparison-legend {
-  display: flex; align-items: center;
-}
-.comparison-actions { gap: 6px; min-height: 24px; }
-.comparison-actions button { padding: 3px 8px; font-size: 11px; white-space: nowrap; }
-.comparison-caption { gap: 10px; font-size: 11px; }
-.comparison-caption .comparison-actions { margin-left: auto; }
-.comparison-controls { gap: 6px; min-height: 26px; }
+.comparison-controls, .comparison-controls label { display: flex; align-items: center; }
+.comparison-controls { gap: 6px; min-height: 27px; }
 .comparison-controls label { gap: 3px; font-size: 11px; font-weight: 700; }
 .comparison-district-key { min-width: 11px; border-bottom: 3px solid var(--district-color); text-align: center; line-height: 1.2; }
 .comparison-controls select { width: 74px; padding: 3px 3px 3px 5px; font-size: 11px; }
-.comparison-legend { gap: 8px; }
-.comparison-legend span, .comparison-reference-legend {
-  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap;
-}
-.comparison-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
-.comparison-legend .comparison-range-key { height: 10px; border: 1px solid #b3c0c0; background: linear-gradient(90deg, var(--first-district-shade) 50%, var(--second-district-shade) 50%); }
-.comparison-reference-legend i { width: 12px; border-top: 1px dashed #000; }
+.comparison-controls .comparison-swap { padding: 3px 8px; font-size: 11px; white-space: nowrap; }
 @container (max-width: 350px) {
   .drawer-body .comparison-heading h3 { font-size: 13px; }
   .comparison-controls { gap: 4px; }
   .comparison-district-key { display: none; }
   .comparison-controls select { width: 65px; padding-inline: 3px 1px; box-shadow: inset 0 -2px var(--district-color); }
-  .comparison-legend i { width: 9px; }
-  .comparison-legend span { gap: 3px; font-size: 10px; }
 }
-.comparison-chart { position: relative; overflow-x: auto; }
-.comparison-chart svg { display: block; width: 100%; min-width: 500px; height: auto; }
+.comparison-chart { position: relative; }
+.comparison-chart svg { display: block; width: 100%; height: auto; }
+.pm25-comparison { --comparison-series-color: #24784f; }
 .comparison-grid .domain { display: none; }
-.comparison-grid .tick line { stroke: #dce8eb; }
-.comparison-axis .tick text, .comparison-grid .tick text { fill: #000; font-size: 11px; }
-.comparison-hour-summary { fill: #000; font-size: 12px; font-weight: 650; }
-.comparison-line { fill: none; stroke-width: 3.2; stroke-linejoin: round; }
-.comparison-hour-line { fill: none; stroke-width: .9; opacity: .52; }
-.comparison-hour-line.is-detail { stroke-width: 1.7; opacity: .92; }
-.comparison-reference { stroke-width: 1.4; stroke-dasharray: 5 4; }
-.comparison-day-tick, .comparison-point { cursor: pointer; }
-.comparison-day-tick:hover text, .comparison-day-tick:focus-visible text { text-decoration: underline; }
-.comparison-day-tick:focus-visible, .comparison-hour-target:focus { outline: none; }
-.comparison-point { stroke: #fff; stroke-width: 1.5; }
-.comparison-point:hover, .comparison-point:focus-visible { stroke: #173448; stroke-width: 2.5; outline: none; }
-.comparison-hover-points circle, .comparison-peak { stroke: #fff; stroke-width: 1.55; }
-.comparison-range.is-first { fill: var(--first-district-shade); }
-.comparison-range.is-second { fill: var(--second-district-shade); }
-.comparison-guide { stroke: #396771; stroke-width: 1; stroke-dasharray: 4 4; }
+.comparison-grid .tick line { stroke: #e3e9ed; }
+.comparison-axis .tick text { fill: #000; font-size: 11px; }
+.comparison-axis-name { fill: #000; font-size: 13px; font-weight: 600; }
+.comparison-equality { stroke: #8395a1; stroke-width: 1.2; stroke-dasharray: 5 4; }
+.comparison-trajectory { fill: none; stroke: var(--comparison-series-color); stroke-opacity: .65; stroke-width: 1.55; stroke-linejoin: round; }
+.comparison-direction-arrow { fill: var(--comparison-series-color); pointer-events: none; }
+.comparison-wind-key { fill: #000; font-size: 11px; }
+.comparison-marker { outline: none; }
+.comparison-point { fill: var(--comparison-series-color); fill-opacity: .93; stroke: #fff; stroke-width: 1.25; }
+.comparison-point.is-hollow { fill: none; stroke: var(--comparison-series-color); }
+.comparison-marker.is-previewed .comparison-point, .comparison-marker:focus-visible .comparison-point { stroke: #164b34; stroke-width: 2; }
+.comparison-date-label { fill: #000; font-size: 11px; paint-order: stroke; stroke: #fff; stroke-width: 3; pointer-events: none; }
 .comparison-tooltip {
   position: absolute; z-index: 1; width: max-content; max-width: 100%; padding: 6px 9px;
   border: 1px solid #000; background: #fff; color: #000; font-size: 13px; white-space: pre-line; pointer-events: none;

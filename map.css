@@ -45,11 +45,12 @@
 .local-road-labels text { text-anchor: middle; fill: #000; stroke: #f6f7f3; stroke-width: 3; paint-order: stroke; font-size: 11px; }
 .local-road-layer, .local-road-labels { pointer-events: none; }
 .map-district-tooltip {
-  position: absolute; z-index: 2; display: flex; align-items: baseline; gap: 8px; width: max-content;
+  position: absolute; z-index: 2; display: grid; gap: 3px; width: max-content;
   padding: 7px 11px; border: 1px solid var(--edge); border-radius: 14px;
   background: var(--surface); box-shadow: var(--shadow); color: #000; font-size: 12px;
   font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap;
 }
+.map-tooltip-reading { display: flex; align-items: baseline; gap: 8px; }
 
 .workspace-header, .hourly-drawer, .analysis-drawer, .map-key, .district-popup, .street-availability {
   background: var(--surface);
@@ -88,7 +89,7 @@
 .drawer-top { display: flex; align-items: baseline; gap: 9px; padding: 0 93px 4px 0; }
 .immersive-page .drawer-top h2 { margin: 0; font-size: 18px; white-space: nowrap; }
 .drawer-top span { font-size: 13px; }
-.drawer-body { display: grid; grid-template-rows: minmax(292px, 40%) minmax(310px, 1fr); flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
+.drawer-body { display: grid; grid-template-rows: minmax(330px, 46%) minmax(235px, 1fr); flex: 1; overflow: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; }
 .drawer-body section { display: flex; flex-direction: column; min-height: 0; padding: 8px 0 3px; border-top: 1px solid #d7dfe1; }
 .drawer-body h3 { margin: 0 0 3px; font-size: 15px; }
 .drawer-body h3:focus-visible { outline: 2px solid #2563a5; outline-offset: -1px; }
@@ -117,21 +118,19 @@
 .hourly-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
 .immersive-page .hourly-drawer h2 { margin: 0; font-size: 18px; white-space: nowrap; }
 .hourly-drawer .heatmap-legend { gap: 6px; margin: 3px 0 7px; font-size: 11px; }
-.hourly-drawer .heatmap-legend i { width: 88px; height: 8px; border-radius: 4px; }
-.drawer-body .comparison-chart svg { min-width: 0; }
+.hourly-drawer .heatmap-legend > i { width: 88px; height: 8px; border-radius: 4px; }
 .map-workspace .trend-tooltip, .map-workspace .comparison-tooltip, .map-workspace .heatmap-tip { border: 1px solid #b8cbd3; border-radius: 16px; box-shadow: var(--shadow); }
 .map-workspace .chart-readout-floating { position: fixed; z-index: 9; width: max-content; max-width: min(290px, 100vw - 24px); padding: 8px 12px; background: #fff; color: #000; font-size: 13px; line-height: 1.45; pointer-events: none; }
 .chart-readout time { display: block; margin-bottom: 3px; font-weight: 700; }
 .chart-readout-row { display: flex; justify-content: space-between; gap: 12px; }
 .chart-readout-row strong { color: #000; }
 .chart-readout.is-pinned { cursor: default; }
-.comparison-surface { cursor: pointer; }
 
-.map-key { position: absolute; bottom: 38px; left: 18px; z-index: 1; display: grid; grid-template-areas: 'label reset' 'scale reset'; column-gap: 0; row-gap: 3px; padding: 8px 12px; font-size: 12px; }
-.map-preview-date { grid-area: label; }
-.map-key-scale { grid-area: scale; display: flex; align-items: center; gap: 6px; }
-.map-gradient { width: 67px; height: 7px; border-radius: 4px; }
-.map-clear-hour { grid-area: reset; align-self: center; padding: 3px 8px; margin-left: 8px; font-size: 12px; }
+.map-key { position: absolute; bottom: 38px; left: 18px; z-index: 1; display: grid; min-width: 151px; gap: 4px; padding: 8px 12px; font-size: 12px; }
+.map-key-scale { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 3px; font-variant-numeric: tabular-nums; }
+.map-key-scale span:nth-of-type(2) { text-align: center; }
+.map-key-scale span:last-child { text-align: right; }
+.map-gradient { grid-column: 1 / -1; height: 8px; border: 1px solid var(--edge); border-radius: 4px; }
 .map-zoom { position: absolute; z-index: 2; right: 18px; bottom: 38px; display: grid; gap: 5px; }
 .drawer-open .map-zoom { right: calc(var(--drawer-width) + 29px); }
 .map-zoom button { display: grid; place-items: center; width: 39px; height: 39px; padding: 0; box-shadow: var(--shadow); }
@@ -158,7 +157,7 @@
   .workspace-date #date-toggle::after { transition: transform 180ms ease-out; }
   .map-area { transition: fill 180ms linear, stroke 160ms ease-out, stroke-width 160ms ease-out; }
   .map-zoom, .map-key { transition: right 220ms ease-out, bottom 220ms ease-out; }
-  .map-workspace .chart-readout-floating, .map-clear-hour {
+  .map-workspace .chart-readout-floating {
     animation: show-reading 120ms ease-out;
   }
   @keyframes show-reading {

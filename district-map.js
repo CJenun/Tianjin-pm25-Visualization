@@ -8,14 +8,20 @@
   const maxZoom = 19;
   const styleUrl = 'https://tiles.openfreemap.org/styles/liberty';
 
-  function mountDistrictMap(container, {filters, districts, daily, hourly, cityBoundary, previewDates,
-    chooseComparison, clearHour, roads = []}) {
+  function differenceText(value) {
+    if (Math.abs(value) < .05) return '接近全市均值';
+    return (value < 0 ? '低于全市均值 ' : '高于全市均值 ') + number(Math.abs(value)) + ' ' + unit;
+  }
+
+  function mountDistrictMap(container, {filters, districts, daily, cityBoundary, chooseComparison, roads = []}) {
     const validRows = daily.filter(row => Number.isInteger(row.validHours) && row.validHours >= 20 && row.validHours <= 24
       && Number.isFinite(row.pm25) && row.pm25 >= 0);
-    const hourlyValues = d3.group(hourly, row => row.date, row => row.hour);
-    const maximum = Math.max(50, Math.ceil((d3.max(hourly, row => row.pm25) ?? 0) / 50) * 50);
-    const purple = d3.interpolateRgbBasis(['#f4eaff', '#cf9df5', '#9a52d1', '#681fa0', '#431064']);
-    const color = d3.scaleSequential(t => purple(t ** .63)).domain([0, maximum]).clamp(true);
+    const dayDeviations = d3.groups(validRows, row => row.date).map(([, rows]) => {
+      const mean = d3.mean(rows, row => row.pm25);
+      return d3.max(rows, row => Math.abs(row.pm25 - mean));
+    });
+    const limit = Math.max(10, Math.ceil((d3.max(dayDeviations) ?? 0) / 10) * 10);
+    const color = d3.scaleDivergingSqrt(t => d3.interpolateRdBu(1 - t)).domain([-limit, 0, limit]).clamp(true);
     const projection = d3.geoMercator().precision(.1);
     const path = d3.geoPath(projection);
     const collection = {type: 'FeatureCollection', features: districts.map(district => district.feature)};
@@ -42,8 +48,10 @@
     const {mapReadoutPosition} = root.pm25AnalysisData;
     const popup = frame.append('div').attr('class', 'district-popup').attr('role', 'group').attr('hidden', true).property('inert', true);
     const tooltip = frame.append('div').attr('class', 'map-district-tooltip').attr('aria-hidden', 'true').attr('hidden', true);
-    const tooltipName = tooltip.append('strong');
-    const tooltipReading = tooltip.append('span');
+    const tooltipHeader = tooltip.append('div').attr('class', 'map-tooltip-reading');
+    const tooltipName = tooltipHeader.append('strong');
+    const tooltipReading = tooltipHeader.append('span');
+    const tooltipDifference = tooltip.append('span');
     let hover = null;
     let dismissedDistrict = null;
     let popupDistrict = null;
@@ -59,15 +67,12 @@
     const zoomOut = toolbar.append('button').attr('type', 'button').attr('class', 'map-zoom-out').attr('aria-label', '缩小地图');
     const reset = toolbar.append('button').attr('type', 'button').attr('class', 'map-zoom-reset')
       .attr('aria-label', '复位地图').attr('title', '复位地图');
-    const legend = frame.append('div').attr('class', 'map-key').attr('aria-label', '地图浓度图例');
-    const reading = legend.append('strong').attr('class', 'map-preview-date');
+    const legend = frame.append('div').attr('class', 'map-key').attr('aria-label', '相对全市均值的浓度差色标');
+    legend.append('strong').text('较全市均值/' + unit);
     const scale = legend.append('div').attr('class', 'map-key-scale');
-    scale.append('span').text('0');
-    const swatches = d3.range(9).map(index => color(maximum * index / 8));
+    const swatches = d3.range(33).map(index => color(limit * (index / 16 - 1)));
     scale.append('i').attr('class', 'map-gradient').style('background', 'linear-gradient(90deg,' + swatches.join(',') + ')');
-    scale.append('span').text(maximum + ' ' + unit);
-    const clear = legend.append('button').attr('type', 'button').attr('class', 'map-clear-hour').attr('hidden', true).text('退出小时查看');
-    clear.on('click', clearHour);
+    scale.selectAll('span').data(['−' + limit, '0', '+' + limit]).join('span').text(label => label);
     const attribution = frame.append('div').attr('class', 'map-attribution');
     const streetAttribution = attribution.append('span').attr('hidden', true);
     streetAttribution.append('a').attr('href', 'https://openfreemap.org/').attr('target', '_blank').attr('rel', 'noopener').text('OpenFreeMap');
@@ -86,7 +91,6 @@
     let zoomBase = 0;
     let transform = d3.zoomIdentity;
     let atHome = true;
-    let preview = {date: null, hour: null, pinned: false};
     let projectedRoads = [];
     let focus = [0, 0];
     let requestedScale;
@@ -173,8 +177,11 @@
       if (!hover) return;
       const {area, district, x, y} = hover;
       const value = area.getAttribute('data-value');
+      const difference = area.getAttribute('data-deviation');
       tooltipName.text(district.name);
       tooltipReading.text(value === null ? '暂无数据' : number(+value) + ' ' + unit);
+      tooltipDifference.attr('hidden', difference === null ? true : null)
+        .text(difference === null ? '' : differenceText(+difference));
       tooltip.attr('hidden', null);
       const tip = tooltip.node();
       const {offsetWidth, offsetHeight} = tip;
@@ -311,21 +318,18 @@
       });
 
     function render(selection) {
-      const date = preview.date ?? (selection.startDate === selection.endDate ? selection.startDate : null);
-      const hourlyMode = date !== null && Number.isInteger(preview.hour);
-      const values = hourlyMode
-        ? new Map((hourlyValues.get(date)?.get(preview.hour) ?? []).map(row => [row.districtId, row.pm25]))
-        : d3.rollup(validRows.filter(row => row.date >= (date ?? selection.startDate)
-          && row.date <= (date ?? selection.endDate)), rows => d3.mean(rows, row => row.pm25), row => row.districtId);
-      const label = hourlyMode ? date.slice(5) + ' ' + String(preview.hour).padStart(2, '0') + ':00 各区小时均值'
-        : date ? date.slice(5) + ' 各区日均浓度' : '各区日均浓度的区间平均';
-      reading.text(label);
-      clear.attr('hidden', preview.pinned ? null : true);
-      shapes.attr('fill', district => values.has(district.id) ? color(values.get(district.id)) : missingDistrictColor)
+      const {startDate, endDate} = selection;
+      const values = d3.rollup(validRows.filter(row => row.date >= startDate && row.date <= endDate),
+        rows => d3.mean(rows, row => row.pm25), row => row.districtId);
+      const cityMean = d3.mean(values.values());
+      const deviation = district => values.get(district.id) - cityMean;
+      shapes.attr('fill', district => values.has(district.id) ? color(deviation(district)) : missingDistrictColor)
         .attr('data-value', district => values.get(district.id) ?? null)
+        .attr('data-deviation', district => values.has(district.id) ? deviation(district) : null)
         .attr('aria-pressed', district => district.id === selection.districtId)
         .attr('aria-label', district => district.name + '，'
-          + (values.has(district.id) ? number(values.get(district.id)) + ' ' + unit : '暂无数据'));
+          + (values.has(district.id) ? number(values.get(district.id)) + ' ' + unit + '，'
+            + differenceText(deviation(district)) : '暂无数据'));
 
       const selected = districts.find(district => district.id === selection.districtId);
       if (!selected) dismissedDistrict = null;
@@ -348,10 +352,6 @@
     observer.observe(frame.node());
     workspace.addEventListener('map-layout', resize);
     filters.subscribe(render);
-    previewDates.on('change.map', (date, hour, pinned) => {
-      preview = {date, hour, pinned};
-      render(filters.getState());
-    });
 
     function startBasemap(style) {
       if (!root.maplibregl) return;

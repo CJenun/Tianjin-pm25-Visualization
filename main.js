@@ -4,9 +4,6 @@ const {domain, districts, hourly, daily, cityBoundary} = window.tianjinDistrictS
 const filters = window.createPm25Filters({
   startDate: domain[0], endDate: domain[1], districtIds: districts.map(district => district.id),
 });
-const previewDates = d3.dispatch('change');
-const chartSelections = d3.dispatch('select');
-const hourlyAnalysis = window.pm25AnalysisData.createHourlyAnalysis(hourly, districts);
 let pair = ['120101', '120118'];
 const pairEvents = d3.dispatch('change');
 const pairSelection = {
@@ -28,9 +25,6 @@ const drawerToggle = document.querySelector('#drawer-toggle');
 const mobileLayout = matchMedia('(max-width: 980px)');
 const motion = window.pm25Motion;
 let drawerOpen;
-let preview = null;
-let fixedReading = null;
-let lastReading = '';
 
 function setDrawer(open, animate = true) {
   if (open === drawerOpen) return;
@@ -61,49 +55,15 @@ new ResizeObserver(([entry]) => {
   workspace.style.setProperty('--hourly-top', Math.ceil(offset) + 'px');
 }).observe(mapHeader);
 
-function showReading() {
-  const active = preview || fixedReading;
-  const reading = [active?.date, active?.hour, Number.isInteger(fixedReading?.hour)];
-  if (reading.join('|') === lastReading) return;
-  lastReading = reading.join('|');
-  previewDates.call('change', null, ...reading);
-}
-
-function previewReading(source, date, hour) {
-  if (date) preview = {source, date, hour};
-  else if (preview?.source === source) preview = null;
-  showReading();
-}
-
-function selectReading(source, date, hour) {
-  if (date) {
-    fixedReading = {source, date, hour};
-    chartSelections.call('select', null, source);
-  } else if (fixedReading?.source === source) {
-    fixedReading = null;
-  }
-  showReading();
-}
-
 const drawerDistrict = document.querySelector('#drawer-district');
-filters.subscribe(({districtId, startDate, endDate}) => {
-  if (fixedReading && (fixedReading.date < startDate || fixedReading.date > endDate)) fixedReading = null;
-  if (preview && (preview.date < startDate || preview.date > endDate)) preview = null;
-  showReading();
+filters.subscribe(({districtId}) => {
   const name = districts.find(district => district.id === districtId)?.name;
   drawerDistrict.textContent = name ?? '全市各区';
 });
 
 window.mountTianjinDistrictMap(document.querySelector('#district-map'), {
-  filters, districts, daily, hourly, cityBoundary,
-  roads: window.tianjinLocalRoads, previewDates,
-  clearHour() {
-    if (!Number.isInteger(fixedReading?.hour)) return;
-    fixedReading = null;
-    preview = null;
-    chartSelections.call('select', null, null);
-    showReading();
-  },
+  filters, districts, daily, cityBoundary,
+  roads: window.tianjinLocalRoads,
   chooseComparison(districtId, slot) {
     if (!districtId) return;
     const [first, second] = pairSelection.get();
@@ -116,14 +76,12 @@ window.mountPm25Timeline(document.querySelector('#timeline'), {
   filters, districts, daily, controlsContainer: document.querySelector('#date-controls'),
 });
 window.mountPm25Heatmap(document.querySelector('#heatmap'), {
-  filters, districts, hourly,
+  filters, districts, hourly, wind: window.tianjinHourlyWind,
 });
 window.mountPm25Dashboard(document.querySelector('#summary'), {filters, districts, daily, hourly});
 window.mountPm25Comparison(document.querySelector('#comparison'), {
-  filters, districts, daily, pairSelection, hourlyAnalysis, chartWidth: 500, chartHeight: 350,
+  filters, districts, daily, pairSelection, wind: window.tianjinDailyWind,
   controlsContainer: document.querySelector('#comparison-controls'),
-  onPreviewDate: (date, hour) => previewReading('comparison', date, hour),
-  onSelectDate: (date, hour) => selectReading('comparison', date, hour), chartSelections,
 });
 
 const dateToggle = document.querySelector('#date-toggle');

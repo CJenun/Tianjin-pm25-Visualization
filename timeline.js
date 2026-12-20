@@ -5,50 +5,79 @@
   const dateKey = d3.utcFormat('%Y-%m-%d');
   const valueText = d3.format('.1f');
   const dayMs = 86400000;
+  const southernDistrictOrder = ['120118', '120111', '120112', '120116'];
 
-  function spreadAxis(values, width, rankWeight) {
-    const scale = d3.scaleLinear().domain(d3.extent(values)).range([0, width]);
-    const ranks = d3.rank(values);
-    return values.map((value, index) => d3.interpolateNumber(
-      scale(value), width * ranks[index] / Math.max(1, values.length - 1),
-    )(rankWeight));
+  function axisPositions(axis, extra) {
+    const positions = axis.gaps.map(() => 0);
+    for (const [index, gaps] of axis.gaps.entries()) {
+      for (const {to, distance} of gaps) {
+        positions[to] = Math.max(positions[to], positions[index] + distance);
+      }
+      if (extra?.from === index) {
+        positions[extra.to] = Math.max(positions[extra.to], positions[index] + axis.tileSize);
+      }
+    }
+    return positions;
   }
 
   function placeDistricts(districts, width, height) {
     const projection = d3.geoMercator().scale(1).translate([0, 0]);
-    const projected = districts.map(district => ({...district, point: projection(district.coordinates)}))
-      .sort((a, b) => a.point[0] - b.point[0]);
-    const westToEast = spreadAxis(projected.map(district => district.point[0]), 360, .65);
-    const northToSouth = spreadAxis(projected.map(district => district.point[1]), 195, .85);
-    const placed = projected.map((district, index) => ({...district, x: westToEast[index], y: northToSouth[index]}));
-
-    for (let pass = 0; pass < 135; pass++) {
-      const strength = .2 * Math.max(0, 1 - pass / 100);
-      placed.forEach((district, index) => {
-        district.x += (westToEast[index] - district.x) * strength;
-        district.y += (northToSouth[index] - district.y) * strength;
-      });
-      for (const [index, first] of placed.entries()) {
-        for (let secondIndex = index + 1; secondIndex < placed.length; secondIndex++) {
-          const second = placed[secondIndex];
-          const dx = second.x - first.x;
-          const dy = second.y - first.y;
-          const overlapX = width - Math.abs(dx);
-          const overlapY = height - Math.abs(dy);
-          if (overlapX <= 1e-6 || overlapY <= 1e-6) continue;
-          if (overlapX < overlapY * 2.6) {
-            const shift = (dx < 0 ? -overlapX : overlapX) / 2;
-            first.x -= shift;
-            second.x += shift;
-          } else {
-            const shift = (dy < 0 ? -overlapY : overlapY) / 2;
-            first.y -= shift;
-            second.y += shift;
-          }
-        }
-      }
+    const projected = districts.map(district => ({id: district.id, point: projection(district.coordinates)}));
+    const baodi = projected.find(district => district.id === '120115');
+    const jizhou = projected.find(district => district.id === '120119');
+    if (baodi && jizhou) jizhou.point[0] = baodi.point[0];
+    const axes = [[width, 200, 344], [height, 124, 440]].map(([tileSize, span, budget], dimension) => {
+      const ordered = d3.sort(projected, district => district.point[dimension]);
+      const groups = dimension === 0
+        ? d3.groups(ordered, district => district.point[0]).map(([, districts]) => districts)
+        : ordered.map(district => [district]);
+      const coordinates = groups.map(([district]) => district.point[dimension]);
+      const ranks = new Map(groups.flatMap((districts, index) => districts.map(({id}) => [id, index])));
+      const scale = d3.scaleLinear().domain(d3.extent(coordinates)).range([0, span]);
+      const anchors = coordinates.map((point, index) =>
+        .25 * scale(point) + .75 * span * index / Math.max(1, groups.length - 1));
+      const gaps = anchors.map((anchor, index) => index + 1 === anchors.length ? []
+        : [{to: index + 1, distance: anchors[index + 1] - anchor}]);
+      return {ranks, gaps, tileSize, budget};
+    });
+    const horizontal = axes[0];
+    const southernRanks = southernDistrictOrder.map(id => horizontal.ranks.get(id)).filter(Number.isInteger);
+    for (const [from, to] of d3.pairs(southernRanks)) {
+      horizontal.gaps[from].push({to, distance: width});
     }
-    return placed;
+    const pairs = districts.flatMap((first, index) => districts.slice(index + 1).map(second => axes.map(({ranks}) => {
+      const a = ranks.get(first.id);
+      const b = ranks.get(second.id);
+      return {from: Math.min(a, b), to: Math.max(a, b)};
+    })));
+    const positions = axes.map(axis => axisPositions(axis));
+
+    for (let pass = 0; pass < pairs.length; pass++) {
+      const conflicts = pairs.map(pair => ({pair, clearance: d3.max(pair, ({from, to}, index) =>
+        (positions[index][to] - positions[index][from]) / axes[index].tileSize)}));
+      const conflict = d3.least(conflicts, item => item.clearance);
+      if (conflict.clearance >= 1 - 1e-7) break;
+      const alternatives = axes.map((axis, index) => {
+        const range = conflict.pair[index];
+        return range.from === range.to ? null : axisPositions(axis, range);
+      });
+      const costs = alternatives.map((alternative, index) => {
+        if (!alternative) return Infinity;
+        const previous = positions[index];
+        const extentIncrease = alternative.at(-1) - previous.at(-1);
+        const averageShift = d3.mean(alternative, (position, rank) => position - previous[rank]);
+        return (extentIncrease + .35 * averageShift) / axes[index].budget;
+      });
+      const dimension = d3.leastIndex(costs);
+      const axis = axes[dimension];
+      const {from, to} = conflict.pair[dimension];
+      axis.gaps[from].push({to, distance: axis.tileSize});
+      positions[dimension] = alternatives[dimension];
+    }
+
+    return districts.map(district => ({...district,
+      x: positions[0][axes[0].ranks.get(district.id)],
+      y: positions[1][axes[1].ranks.get(district.id)]}));
   }
 
   function dayIndex(rows) {
@@ -88,13 +117,10 @@
       return {date, value};
     });
     const tileWidth = 90;
-    const verticalScale = 1.22;
-    const tileHeight = 50 * verticalScale;
-    const placed = placeDistricts(districts, tileWidth, tileHeight / verticalScale);
-    const westernmost = d3.min(placed, district => district.x);
-    const northernmost = d3.min(placed, district => district.y);
+    const tileHeight = 53;
+    const placed = placeDistricts(districts, tileWidth, tileHeight);
     const series = placed.map(district => ({id: district.id, name: district.name, values: seriesFor(district.id),
-      x: district.x - westernmost + 35, y: (district.y - northernmost) * verticalScale + 5}));
+      x: district.x + 35, y: district.y + 5}));
     const axisDistrict = d3.least(series, district => district.x);
     const maximum = Math.max(10, d3.max(series, district => d3.max(district.values, point => point.value)) ?? 0);
     const tileLeft = 2;
@@ -121,7 +147,7 @@
       const domain = firstIndex === lastIndex ? [new Date(+start - dayMs / 2), new Date(+end + dayMs / 2)] : [start, end];
       const x = d3.scaleUtc().domain(domain).range([tileLeft, tileRight]);
       const ticks = y.ticks(2);
-      main.attr('aria-label', '天津16区PM2.5日均趋势，按地理方位排列，'
+      main.attr('aria-label', '天津PM2.5日均趋势，按地理方位排列，'
         + selection.startDate + '至' + selection.endDate + '，统一浓度刻度0至' + y.domain()[1] + '微克每立方米');
 
       main.append('text').attr('class', 'trend-north').attr('x', width - 20).attr('y', 23)
